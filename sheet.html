@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。画像はブラウザ内で処理します。">
+  <title>素材シートを一括変換 | ドット絵工房</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./sheet.css">
+  <script src="./sheet.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#sheet-input">入力へ移動</a>
+  <main class="desk">
+    <header class="masthead">
+      <div>
+        <h1>ドット絵工房</h1>
+        <p>素材シートを分割し、透過ドット絵にまとめて変換します。</p>
+        <p class="hint" id="sheet-hosting">日本語からのAI生成や画像のAI描き直しは、Windows版で使えます。</p>
+      </div>
+      <nav class="masthead-actions" aria-label="関連ツール">
+        <a href="http://127.0.0.1:8765/" id="workshop-home" hidden>PC版の工房を開く</a>
+        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest">Windows版を取得</a>
+        <a href="https://fourthplace43.com/tools/pixel-motion-studio/app/" id="sheet-studio">Pixel Motion Studio</a>
+      </nav>
+    </header>
+    <div class="workspace">
+      <form id="sheet-form" autocomplete="off">
+        <h2>素材シートを一括変換</h2>
+        <label class="prompt-label" for="sheet-input">素材シート</label>
+        <input id="sheet-input" name="sheet" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="sheet-hint" required>
+        <p class="hint" id="sheet-hint">PNG・JPEG・WebP。10 MB、2,000万画素まで。画像はブラウザ内で処理します。</p>
+        <div class="sheet-settings">
+          <label for="sheet-rows">行<input name="rows" id="sheet-rows" type="number" min="1" max="16" value="8" required></label>
+          <label for="sheet-cols">列<input name="columns" id="sheet-cols" type="number" min="1" max="16" value="8" required></label>
+          <label for="sheet-size">出力サイズ<select id="sheet-size" name="size"><option value="16">16 × 16</option><option value="32" selected>32 × 32</option><option value="64">64 × 64</option></select></label>
+          <label for="sheet-margin">周囲の余白（px）<input id="sheet-margin" name="margin" type="number" min="1" max="6" value="2" required></label>
+        </div>
+        <p class="hint">透過済みか単色背景で、各区画の間に余白があるシートが適しています。</p>
+        <button class="primary" type="submit" id="sheet-convert">一括変換</button>
+        <p id="sheet-error" class="field-error" role="alert"></p>
+      </form>
+      <section class="results" aria-labelledby="sheet-results-title">
+        <div class="result-head sheet-result-head">
+          <h2 id="sheet-results-title">変換結果</h2>
+          <a id="sheet-download" class="primary sheet-download" download="dot-sprites.zip" hidden>PNGをZIPで保存</a>
+        </div>
+        <p id="sheet-status" role="status">左上から行ごとに番号を付けます。空の区画は飛ばします。</p>
+        <p id="sheet-warning" class="field-error" role="status" hidden></p>
+        <details id="sheet-grid-preview" hidden>
+          <summary>元画像と切り出し線を確認</summary>
+          <canvas id="sheet-grid" role="img" aria-label="元画像に切り出し線を重ねたプレビュー"></canvas>
+        </details>
+        <ul id="sheet-results" aria-busy="false"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

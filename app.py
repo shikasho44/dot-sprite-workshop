@@ -160,6 +160,9 @@ class Generators:
 ENGINE = Generators()
 PAGES = {
     '/': (HERE / 'index.html', 'text/html; charset=utf-8'),
+    '/sheet.html': (HERE / 'sheet.html', 'text/html; charset=utf-8'),
+    '/sheet.css': (HERE / 'sheet.css', 'text/css; charset=utf-8'),
+    '/sheet.js': (HERE / 'sheet.js', 'text/javascript; charset=utf-8'),
     '/style.css': (HERE / 'style.css', 'text/css; charset=utf-8'),
     '/app.js': (HERE / 'app.js', 'text/javascript; charset=utf-8'),
     '/motion.js': (HERE / 'motion.js', 'text/javascript; charset=utf-8'),
