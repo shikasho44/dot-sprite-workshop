@@ -99,15 +99,55 @@ def fitted(image, size, edge, background):
     return canvas
 
 
-def sprite(image):
-    rgba = np.asarray(fitted(image, 32, 28, (0, 0, 0, 0))).copy()
+SIZES = (16, 24, 32, 48, 64)
+COLOR_COUNTS = (2, 4, 8, 16, 32)
+DEFAULT_FINISH = {'size': 32, 'margin': 2, 'colors': 16, 'palette': None}
+
+
+def parse_finish(raw):
+    """Validate the finish options sent by the page. Missing options keep the v0.5 result."""
+    if raw is None:
+        return dict(DEFAULT_FINISH)
+    if not isinstance(raw, dict):
+        raise ReferenceError('仕上がりの設定を確認してください。')
+    size, margin, colors = raw.get('size', 32), raw.get('margin', 2), raw.get('colors', 16)
+    if (type(size) is not int or size not in SIZES or type(margin) is not int or not 0 <= margin <= 8
+            or size - margin * 2 < 8 or type(colors) is not int or colors not in COLOR_COUNTS):
+        raise ReferenceError('大きさ・余白・色数を選び直してください。')
+    palette = raw.get('palette')
+    if palette is not None:
+        if (not isinstance(palette, list) or not 2 <= len(palette) <= 256
+                or not all(isinstance(c, str) and len(c) == 7 and c[0] == '#' for c in palette)):
+            raise ReferenceError('配色は2〜256色の #RRGGBB で指定してください。')
+        try:
+            palette = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in palette]
+        except ValueError:
+            raise ReferenceError('配色は #RRGGBB で指定してください。') from None
+    return {'size': size, 'margin': margin, 'colors': colors, 'palette': palette}
+
+
+def nearest_colors(rgb, palette):
+    """Map each pixel to the closest palette color by weighted RGB ("redmean"), as the browser does."""
+    pal = np.asarray(palette, dtype=np.float64)
+    flat = rgb.reshape(-1, 3).astype(np.float64)
+    rm = (flat[:, None, 0] + pal[None, :, 0]) / 2
+    d = flat[:, None, :] - pal[None, :, :]
+    dist = (2 + rm / 256) * d[..., 0] ** 2 + 4 * d[..., 1] ** 2 + (2 + (255 - rm) / 256) * d[..., 2] ** 2
+    return pal[dist.argmin(axis=1)].astype(np.uint8).reshape(rgb.shape)
+
+
+def sprite(image, size=32, margin=2, colors=16, palette=None):
+    rgba = np.asarray(fitted(image, size, size - margin * 2, (0, 0, 0, 0))).copy()
     opaque = rgba[..., 3] >= 105
     if not np.any(opaque):
-        raise ReferenceError('32×32で被写体を識別できませんでした。大きめに切り抜いた画像を使ってください。')
-    colors = Image.fromarray(rgba[..., :3][opaque][None])
-    palette = colors.quantize(colors=16, method=Image.Quantize.MEDIANCUT)
-    reduced = Image.fromarray(rgba[..., :3]).quantize(palette=palette, dither=Image.Dither.NONE).convert('RGB')
-    rgba[..., :3] = np.asarray(reduced)
+        raise ReferenceError(f'{size}×{size}で被写体を識別できませんでした。大きめに切り抜いた画像を使ってください。')
+    source = Image.fromarray(rgba[..., :3][opaque][None])
+    reduced_palette = source.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
+    reduced = Image.fromarray(rgba[..., :3]).quantize(palette=reduced_palette, dither=Image.Dither.NONE).convert('RGB')
+    rgb = np.asarray(reduced)
+    if palette:
+        rgb = nearest_colors(rgb, palette)
+    rgba[..., :3] = rgb
     rgba[~opaque] = 0
     rgba[..., 3] = opaque * 255
     return Image.fromarray(rgba)
@@ -119,7 +159,8 @@ def encode_png(image):
         return base64.b64encode(dest.getvalue()).decode('ascii')
 
 
-def redraw(image, instruction, seed):
+def redraw(image, instruction, seed, finish=None):
+    finish = finish or dict(DEFAULT_FINISH)
     if not editing_available():
         raise ReferenceError('AIで描き直すには Setup-Image-Editing.cmd を実行してください。')
     prompt = (
@@ -145,5 +186,5 @@ def redraw(image, instruction, seed):
         candidates = []
         for index in range(4):
             with Image.open(folder / f'edit-{index}.png') as result:
-                candidates.append(encode_png(sprite(remove_background(result, generated=True))))
+                candidates.append(encode_png(sprite(remove_background(result, generated=True), **finish)))
     return candidates, perf_counter() - start

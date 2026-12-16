@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。画像はブラウザ内で処理します。">
+  <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。色をそろえる・元のドットを拾う・拡大して保存もできます。画像はブラウザ内で処理します。">
   <title>素材シートを一括変換 | ドット絵工房</title>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./sheet.css">
+  <script src="./pixel-tools.js" defer></script>
   <script src="./sheet.js" defer></script>
 </head>
 <body>
@@ -33,9 +34,37 @@
         <div class="sheet-settings">
           <label for="sheet-rows">行<input name="rows" id="sheet-rows" type="number" min="1" max="16" value="8" required></label>
           <label for="sheet-cols">列<input name="columns" id="sheet-cols" type="number" min="1" max="16" value="8" required></label>
-          <label for="sheet-size">出力サイズ<select id="sheet-size" name="size"><option value="16">16 × 16</option><option value="32" selected>32 × 32</option><option value="64">64 × 64</option></select></label>
-          <label for="sheet-margin">周囲の余白（px）<input id="sheet-margin" name="margin" type="number" min="1" max="6" value="2" required></label>
+          <label for="sheet-size">出力サイズ<select id="sheet-size" name="size"><option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32" selected>32 × 32</option><option value="48">48 × 48</option><option value="64">64 × 64</option></select></label>
+          <label for="sheet-margin">周囲の余白（px）<input id="sheet-margin" name="margin" type="number" min="0" max="6" value="2" required></label>
         </div>
+        <fieldset class="sheet-options">
+          <legend>仕上がり</legend>
+          <label for="sheet-resize">縮め方
+            <select id="sheet-resize" name="resize" aria-describedby="sheet-resize-hint">
+              <option value="smooth" selected>なめらかに縮める（イラスト向け）</option>
+              <option value="grid">元のドットを拾う（元がドット絵）</option>
+            </select>
+          </label>
+          <p class="hint" id="sheet-resize-hint">元がドット絵なら「元のドットを拾う」で、にじまずに1ドットずつ戻します。</p>
+          <div class="sheet-settings">
+            <label for="sheet-palette">色の決め方
+              <select id="sheet-palette" name="palette">
+                <option value="own" selected>1枚ごとに選ぶ</option>
+                <option value="shared">シート全体でそろえる</option>
+                <option value="file">配色ファイルを使う…</option>
+              </select>
+            </label>
+            <label for="sheet-colors">色数
+              <select id="sheet-colors" name="colors"><option value="4">4色</option><option value="8">8色</option><option value="16" selected>16色</option><option value="24">24色</option><option value="32">32色</option></select>
+            </label>
+          </div>
+          <div id="sheet-palette-file-field" hidden>
+            <label class="prompt-label" for="sheet-palette-file">配色ファイル</label>
+            <input id="sheet-palette-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-describedby="sheet-palette-hint">
+            <p class="hint" id="sheet-palette-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
+          </div>
+          <div class="palette-swatches" id="sheet-swatches" aria-label="使う色" hidden></div>
+        </fieldset>
         <p class="hint">透過済みか単色背景で、各区画の間に余白があるシートが適しています。</p>
         <button class="primary" type="submit" id="sheet-convert">一括変換</button>
         <p id="sheet-error" class="field-error" role="alert"></p>
@@ -43,7 +72,13 @@
       <section class="results" aria-labelledby="sheet-results-title">
         <div class="result-head sheet-result-head">
           <h2 id="sheet-results-title">変換結果</h2>
-          <a id="sheet-download" class="primary sheet-download" download="dot-sprites.zip" hidden>PNGをZIPで保存</a>
+          <div class="save-actions" id="sheet-save" hidden>
+            <label for="sheet-scale">保存の倍率
+              <select id="sheet-scale"><option value="1" selected>×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+            </label>
+            <button type="button" id="sheet-download" class="primary sheet-download">PNGをZIPで保存</button>
+            <button type="button" id="sheet-sheet" class="sheet-download secondary">1枚のシートで保存</button>
+          </div>
         </div>
         <p id="sheet-status" role="status">左上から行ごとに番号を付けます。空の区画は飛ばします。</p>
         <p id="sheet-warning" class="field-error" role="status" hidden></p>

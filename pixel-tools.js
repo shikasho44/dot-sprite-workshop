@@ -1,0 +1,462 @@
+'use strict';
+// Shared by the workshop page and the sheet converter (also published as a browser-only page).
+// Pixel functions work on {data, width, height} objects so they run without a DOM.
+const PixelTools = (() => {
+  const PRESETS = {
+    'pico-8': {label: 'PICO-8（16色）', colors: [
+      '#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8',
+      '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa']},
+    'sweetie-16': {label: 'Sweetie 16（16色）', colors: [
+      '#1a1c2c', '#5d275d', '#b13e53', '#ef7d57', '#ffcd75', '#a7f070', '#38b764', '#257179',
+      '#29366f', '#3b5dc9', '#41a6f6', '#73eff7', '#f4f4f4', '#94b0c2', '#566c86', '#333c57']},
+    gameboy: {label: 'ゲームボーイ風（緑4色）', colors: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f']},
+    mono: {label: '白黒（2色）', colors: ['#000000', '#ffffff']},
+  };
+  const MAX_PALETTE = 256;
+
+  function hexToRgb(hex) {
+    const value = parseInt(hex.replace('#', ''), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  }
+
+  function rgbToHex([r, g, b]) {
+    return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
+  function uniqueColors(list) {
+    const seen = new Set();
+    const out = [];
+    for (const rgb of list) {
+      const key = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+      if (!seen.has(key)) { seen.add(key); out.push(rgb); }
+    }
+    return out;
+  }
+
+  // Lospec .hex (RRGGBB per line), Paint.NET .txt (AARRGGBB, ';' comments), GIMP .gpl (R G B name).
+  function parsePaletteText(text) {
+    const colors = [];
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith(';') || line.startsWith('#') && !/^#[0-9a-f]{6}$/i.test(line)) continue;
+      if (/^(GIMP Palette|Name:|Columns:)/i.test(line)) continue;
+      const gpl = line.match(/^(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})(\s|$)/);
+      if (gpl) {
+        const rgb = gpl.slice(1, 4).map(Number);
+        if (rgb.every(v => v <= 255)) colors.push(rgb);
+        continue;
+      }
+      const hex = line.match(/^#?(?:[0-9a-f]{2})?([0-9a-f]{6})$/i);
+      if (hex) colors.push(hexToRgb(hex[1]));
+    }
+    const unique = uniqueColors(colors);
+    if (unique.length < 2) throw new Error('配色ファイルから色を2色以上読み取れませんでした。');
+    if (unique.length > MAX_PALETTE) throw new Error(`配色は${MAX_PALETTE}色までにしてください。`);
+    return unique;
+  }
+
+  function paletteFromPixels({data}) {
+    const colors = [];
+    for (let p = 0; p < data.length; p += 4) {
+      if (data[p + 3] < 128) continue;
+      colors.push([data[p], data[p + 1], data[p + 2]]);
+    }
+    const unique = uniqueColors(colors);
+    if (unique.length < 2) throw new Error('配色の画像から色を2色以上読み取れませんでした。');
+    if (unique.length > MAX_PALETTE) throw new Error(`配色の画像は${MAX_PALETTE}色までにしてください。`);
+    return unique;
+  }
+
+  // Median cut over weighted colors, the same split rule the sheet converter has used since v0.4.0.
+  function medianCut(entries, count) {
+    // entries: [{rgb, weight}]
+    function box(colors) {
+      let channel = 0, span = -1;
+      for (let c = 0; c < 3; c++) {
+        let min = 255, max = 0;
+        for (const color of colors) { min = Math.min(min, color.rgb[c]); max = Math.max(max, color.rgb[c]); }
+        if (max - min > span) [channel, span] = [c, max - min];
+      }
+      return {colors, channel, span, weight: colors.reduce((sum, color) => sum + color.weight, 0)};
+    }
+    if (entries.length <= count) return entries.map(entry => ({rgb: entry.rgb, members: [entry]}));
+    const boxes = [box(entries)];
+    while (boxes.length < count) {
+      boxes.sort((a, b) => b.span * b.weight - a.span * a.weight);
+      if (boxes[0].colors.length < 2) break;
+      const {colors, channel, weight} = boxes.shift();
+      colors.sort((a, b) => a.rgb[channel] - b.rgb[channel]);
+      let split = 0, accumulated = 0;
+      while (split < colors.length - 1 && accumulated < weight / 2) accumulated += colors[split++].weight;
+      boxes.push(box(colors.slice(0, split)), box(colors.slice(split)));
+    }
+    return boxes.map(({colors, weight}) => ({
+      rgb: [0, 1, 2].map(c => Math.round(colors.reduce((total, color) => total + color.rgb[c] * color.weight, 0) / weight)),
+      members: colors,
+    }));
+  }
+
+  // Opaque pixels become fully opaque, the rest fully transparent. Returns color -> pixel offsets.
+  function hardenAlpha({data}) {
+    const byColor = new Map();
+    for (let p = 0; p < data.length; p += 4) {
+      if (data[p + 3] < 105) { data.fill(0, p, p + 4); continue; }
+      data[p + 3] = 255;
+      const key = (data[p] << 16) | (data[p + 1] << 8) | data[p + 2];
+      let entry = byColor.get(key);
+      if (!entry) { entry = {rgb: [data[p], data[p + 1], data[p + 2]], weight: 0, pixels: []}; byColor.set(key, entry); }
+      entry.weight++;
+      entry.pixels.push(p);
+    }
+    return byColor;
+  }
+
+  // Each image keeps its own colors, at most `count` (the v0.4.0 behavior when count is 16).
+  function reduceOwn(pixels, count) {
+    const byColor = hardenAlpha(pixels);
+    if (byColor.size <= count) return;
+    for (const {rgb, members} of medianCut([...byColor.values()], count)) {
+      for (const member of members) for (const p of member.pixels) pixels.data.set(rgb, p);
+    }
+  }
+
+  // Weighted RGB distance ("redmean"), closer to how people see color than plain RGB.
+  function distance(r1, g1, b1, [r2, g2, b2]) {
+    const rm = (r1 + r2) / 2, dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+    return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+  }
+
+  function mapToPalette(pixels, palette) {
+    const byColor = hardenAlpha(pixels);
+    for (const {rgb, pixels: offsets} of byColor.values()) {
+      let best = palette[0], bestDistance = Infinity;
+      for (const candidate of palette) {
+        const d = distance(rgb[0], rgb[1], rgb[2], candidate);
+        if (d < bestDistance) { bestDistance = d; best = candidate; }
+      }
+      for (const p of offsets) pixels.data.set(best, p);
+    }
+  }
+
+  // One palette for many images: median cut over every opaque pixel of all of them.
+  function sharedPalette(images, count) {
+    const totals = new Map();
+    for (const {data} of images) {
+      for (let p = 0; p < data.length; p += 4) {
+        if (data[p + 3] < 105) continue;
+        const key = (data[p] << 16) | (data[p + 1] << 8) | data[p + 2];
+        const entry = totals.get(key);
+        if (entry) entry.weight++;
+        else totals.set(key, {rgb: [data[p], data[p + 1], data[p + 2]], weight: 1});
+      }
+    }
+    return medianCut([...totals.values()], count).map(group => group.rgb);
+  }
+
+  function countColors(images) {
+    const seen = new Set();
+    for (const {data} of images) {
+      for (let p = 0; p < data.length; p += 4) {
+        if (data[p + 3]) seen.add((data[p] << 16) | (data[p + 1] << 8) | data[p + 2]);
+      }
+    }
+    return seen.size;
+  }
+
+  // ---- Grid restore: recover the original dots from an enlarged (possibly uneven) pixel-art image.
+
+  function differs(data, a, b) {
+    const alphaA = data[a + 3] >= 128, alphaB = data[b + 3] >= 128;
+    if (alphaA !== alphaB) return true;
+    if (!alphaA) return false;
+    return Math.max(Math.abs(data[a] - data[b]), Math.abs(data[a + 1] - data[b + 1]), Math.abs(data[a + 2] - data[b + 2])) > 28;
+  }
+
+  // edges[i]: share of lines where a color change sits between position i-1 and i.
+  function edgeProfile({data, width, height}, vertical) {
+    const length = vertical ? height : width;
+    const across = vertical ? width : height;
+    const edges = new Float64Array(length);
+    for (let i = 1; i < length; i++) {
+      let count = 0;
+      for (let j = 0; j < across; j++) {
+        const a = vertical ? ((i - 1) * width + j) * 4 : (j * width + i - 1) * 4;
+        const b = vertical ? (i * width + j) * 4 : (j * width + i) * 4;
+        if (differs(data, a, b)) count++;
+      }
+      edges[i] = count / across;
+    }
+    return edges;
+  }
+
+  // Positions of clear edges. Neighbors closer than 2 px are one soft edge; keep the stronger.
+  function strongEdges(edges) {
+    const max = Math.max(...edges);
+    const found = [];
+    if (max <= 0) return found;
+    for (let i = 1; i < edges.length; i++) {
+      if (edges[i] < max * 0.2) continue;
+      const last = found[found.length - 1];
+      if (last !== undefined && i - last < 2) {
+        if (edges[i] > edges[last]) found[found.length - 1] = i;
+      } else found.push(i);
+    }
+    return found;
+  }
+
+  // Dot size. Neighboring dots of different colors leave gaps of one dot, so the smallest common
+  // gap is the dot size; longer gaps should be close to multiples of it.
+  function estimatePeriod(edges) {
+    const strong = strongEdges(edges);
+    if (strong.length < 4) return 1;
+    const gaps = [];
+    for (let i = 1; i < strong.length; i++) gaps.push(strong[i] - strong[i - 1]);
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const low = sorted[Math.floor(sorted.length * 0.25)];
+    const unit = sorted.filter(gap => gap >= low * 0.6 && gap <= low * 1.5);
+    const period = unit.reduce((sum, gap) => sum + gap, 0) / unit.length;
+    if (!(period >= 2)) return 1;
+    const fits = gaps.filter(gap => {
+      const ratio = gap / period;
+      return ratio >= 0.6 && Math.abs(ratio - Math.round(ratio)) <= 0.35;
+    }).length;
+    return fits / gaps.length >= 0.6 ? period : 1;
+  }
+
+  // Cut positions by dynamic programming: cuts sit on edges where there are edges, and dots keep a
+  // width near the dot size where there are none. Handles uneven widths of AI-made pixel art.
+  function gridLines(edges, period) {
+    const length = edges.length;
+    if (period < 1.5) return Array.from({length: length + 1}, (_, i) => i);
+    const lo = Math.max(1, Math.round(period * 0.6)), hi = Math.ceil(period * 1.45);
+    const score = new Float64Array(length + 1).fill(-Infinity);
+    const from = new Int32Array(length + 1).fill(-1);
+    score[0] = 0;
+    const penalty = len => 0.06 * Math.abs(len - period) / period;
+    for (let i = 1; i <= length; i++) {
+      const gain = i < length ? edges[i] : 0;
+      for (let len = 1; len <= hi && len <= i; len++) {
+        const j = i - len;
+        // Only the first and last dot may be cut short by the crop.
+        if (len < lo && j !== 0 && i !== length) continue;
+        if (score[j] === -Infinity) continue;
+        const value = score[j] + gain - penalty(len);
+        if (value > score[i]) { score[i] = value; from[i] = j; }
+      }
+    }
+    const lines = [];
+    for (let i = length; i > 0; i = from[i]) lines.push(i);
+    lines.push(0);
+    lines.reverse();
+    // Drop slivers at both ends, which would sample only the outline's soft edge.
+    if (lines.length > 2 && lines[1] - lines[0] < period * 0.5) lines.splice(1, 1);
+    if (lines.length > 2 && lines[lines.length - 1] - lines[lines.length - 2] < period * 0.5) lines.splice(lines.length - 2, 1);
+    return lines;
+  }
+
+  // Majority color of the cell center; averaging inside the winning group removes slight noise.
+  function sampleCell({data, width}, x0, x1, y0, y1) {
+    const insetX = Math.floor((x1 - x0) * 0.2), insetY = Math.floor((y1 - y0) * 0.2);
+    const ax = x0 + insetX, bx = Math.max(ax + 1, x1 - insetX);
+    const ay = y0 + insetY, by = Math.max(ay + 1, y1 - insetY);
+    const groups = new Map();
+    let transparent = 0, total = 0;
+    for (let y = ay; y < by; y++) {
+      for (let x = ax; x < bx; x++) {
+        const p = (y * width + x) * 4;
+        total++;
+        if (data[p + 3] < 128) { transparent++; continue; }
+        const key = ((data[p] >> 4) << 8) | ((data[p + 1] >> 4) << 4) | (data[p + 2] >> 4);
+        let group = groups.get(key);
+        if (!group) { group = {n: 0, r: 0, g: 0, b: 0}; groups.set(key, group); }
+        group.n++; group.r += data[p]; group.g += data[p + 1]; group.b += data[p + 2];
+      }
+    }
+    if (transparent * 2 >= total) return [0, 0, 0, 0];
+    let best = null;
+    for (const group of groups.values()) if (!best || group.n > best.n) best = group;
+    return [Math.round(best.r / best.n), Math.round(best.g / best.n), Math.round(best.b / best.n), 255];
+  }
+
+  function restoreGrid(pixels) {
+    const px = estimatePeriod(edgeProfile(pixels, false));
+    const py = estimatePeriod(edgeProfile(pixels, true));
+    let period = Math.max(px, py);
+    // Dots are square; trust one axis when the other found nothing or something far off.
+    if (px > 1 && py > 1 && Math.abs(px - py) / Math.max(px, py) < 0.2) period = (px + py) / 2;
+    if (period < 1.5) return {pixels, period: 1};
+    const xs = gridLines(edgeProfile(pixels, false), period);
+    const ys = gridLines(edgeProfile(pixels, true), period);
+    const width = xs.length - 1, height = ys.length - 1;
+    const data = new Uint8ClampedArray(width * height * 4);
+    // How many source pixels match the dot they fall in. Real (even uneven) pixel art is close to 1;
+    // a soft illustration in a pixel style is not, and should be scaled smoothly instead.
+    let matched = 0, opaque = 0;
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < width; i++) {
+        const dot = sampleCell(pixels, xs[i], xs[i + 1], ys[j], ys[j + 1]);
+        data.set(dot, (j * width + i) * 4);
+        for (let y = ys[j]; y < ys[j + 1]; y++) {
+          for (let x = xs[i]; x < xs[i + 1]; x++) {
+            const p = (y * pixels.width + x) * 4;
+            const solid = pixels.data[p + 3] >= 128;
+            if (!solid && !dot[3]) continue;
+            opaque++;
+            if (solid && dot[3] && Math.max(Math.abs(pixels.data[p] - dot[0]), Math.abs(pixels.data[p + 1] - dot[1]),
+              Math.abs(pixels.data[p + 2] - dot[2])) <= 40) matched++;
+          }
+        }
+      }
+    }
+    const agreement = opaque ? matched / opaque : 0;
+    // A soft image gets cut into near-1px "dots" that match trivially; real dots shrink by about the
+    // dot size. Both must hold.
+    const shrink = (pixels.width / width + pixels.height / height) / 2;
+    if (agreement < GRID_AGREEMENT || shrink < period * GRID_SHRINK) {
+      return {pixels, period: 1, agreement, shrink, rejectedPeriod: period};
+    }
+    return {pixels: {data, width, height}, period, agreement, shrink};
+  }
+  const GRID_AGREEMENT = 0.92;
+  const GRID_SHRINK = 0.8;
+
+  // Nearest-neighbor resize of a {data,width,height} image.
+  function resizeNearest(source, width, height) {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      const sy = Math.min(source.height - 1, Math.floor((y + 0.5) * source.height / height));
+      for (let x = 0; x < width; x++) {
+        const sx = Math.min(source.width - 1, Math.floor((x + 0.5) * source.width / width));
+        const s = (sy * source.width + sx) * 4, d = (y * width + x) * 4;
+        data[d] = source.data[s]; data[d + 1] = source.data[s + 1]; data[d + 2] = source.data[s + 2]; data[d + 3] = source.data[s + 3];
+      }
+    }
+    return {data, width, height};
+  }
+
+  // ---- ZIP (stored; PNGs are already compressed)
+
+  const crcTable = Uint32Array.from({length: 256}, (_, index) => {
+    for (let bit = 0; bit < 8; bit++) index = (index >>> 1) ^ (index & 1 ? 0xedb88320 : 0);
+    return index;
+  });
+
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  async function makeZip(entries) {
+    const encoder = new TextEncoder();
+    const members = [], directory = [];
+    let offset = 0, directorySize = 0;
+    for (const {name, blob} of entries) {
+      const label = encoder.encode(name);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const crc = crc32(bytes);
+      const localHeader = new DataView(new ArrayBuffer(30 + label.length));
+      const centralHeader = new DataView(new ArrayBuffer(46 + label.length));
+      localHeader.setUint32(0, 0x04034b50, true);
+      centralHeader.setUint32(0, 0x02014b50, true);
+      centralHeader.setUint16(4, 20, true);
+      for (const [view, delta] of [[localHeader, 0], [centralHeader, 2]]) {
+        view.setUint16(4 + delta, 20, true);
+        view.setUint16(12 + delta, 33, true);
+        view.setUint32(14 + delta, crc, true);
+        view.setUint32(18 + delta, bytes.length, true);
+        view.setUint32(22 + delta, bytes.length, true);
+        view.setUint16(26 + delta, label.length, true);
+      }
+      new Uint8Array(localHeader.buffer).set(label, 30);
+      new Uint8Array(centralHeader.buffer).set(label, 46);
+      centralHeader.setUint32(42, offset, true);
+      members.push(localHeader.buffer, bytes);
+      directory.push(centralHeader.buffer);
+      offset += localHeader.byteLength + bytes.length;
+      directorySize += centralHeader.byteLength;
+    }
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, directorySize, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...members, ...directory, end.buffer], {type: 'application/zip'});
+  }
+
+  // ---- Canvas helpers (browser only)
+
+  function canvas(width, height) {
+    const element = document.createElement('canvas');
+    element.width = width;
+    element.height = height;
+    return element;
+  }
+
+  // Scale any drawable (image, bitmap, canvas) by an integer without smoothing.
+  function scaled(source, factor) {
+    const width = source.naturalWidth || source.width, height = source.naturalHeight || source.height;
+    const out = canvas(width * factor, height * factor);
+    const context = out.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    context.drawImage(source, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  function toBlob(element) {
+    return new Promise((resolve, reject) => element.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNGを作れませんでした。')), 'image/png'));
+  }
+
+  // All images on one transparent sheet, each centered in a cell as large as the biggest one.
+  function packSheet(sources, columns, factor) {
+    const sizes = sources.map(source => [source.naturalWidth || source.width, source.naturalHeight || source.height]);
+    const cellW = Math.max(...sizes.map(size => size[0])) * factor;
+    const cellH = Math.max(...sizes.map(size => size[1])) * factor;
+    const cols = Math.max(1, Math.min(columns, sources.length));
+    const rows = Math.ceil(sources.length / cols);
+    const out = canvas(cellW * cols, cellH * rows);
+    const context = out.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    sources.forEach((source, index) => {
+      const [w, h] = sizes[index].map(value => value * factor);
+      const x = (index % cols) * cellW + Math.floor((cellW - w) / 2);
+      const y = Math.floor(index / cols) * cellH + Math.floor((cellH - h) / 2);
+      context.drawImage(source, x, y, w, h);
+    });
+    return out;
+  }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  async function readPaletteFile(file) {
+    if (file.size > 1024 * 1024) throw new Error('配色ファイルは1 MBまでにしてください。');
+    if (/\.png$/i.test(file.name) || file.type === 'image/png') {
+      const bitmap = await createImageBitmap(file);
+      try {
+        if (bitmap.width * bitmap.height > 65536) throw new Error('配色の画像は65,536画素までにしてください。');
+        const element = canvas(bitmap.width, bitmap.height);
+        const context = element.getContext('2d', {willReadFrequently: true});
+        context.drawImage(bitmap, 0, 0);
+        return paletteFromPixels(context.getImageData(0, 0, bitmap.width, bitmap.height));
+      } finally { bitmap.close(); }
+    }
+    return parsePaletteText(await file.text());
+  }
+
+  return {
+    PRESETS, hexToRgb, rgbToHex, parsePaletteText, paletteFromPixels, readPaletteFile,
+    reduceOwn, mapToPalette, sharedPalette, countColors, restoreGrid, resizeNearest,
+    crc32, makeZip, canvas, scaled, toBlob, packSheet, download,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = PixelTools;

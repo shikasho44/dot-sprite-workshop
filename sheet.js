@@ -3,13 +3,21 @@
 const sheetForm = document.querySelector('#sheet-form');
 const sheetInput = document.querySelector('#sheet-input');
 const sheetOutput = document.querySelector('#sheet-results');
+const sheetSave = document.querySelector('#sheet-save');
 const sheetDownload = document.querySelector('#sheet-download');
+const sheetSheetButton = document.querySelector('#sheet-sheet');
+const sheetScale = document.querySelector('#sheet-scale');
 const sheetStatus = document.querySelector('#sheet-status');
 const sheetError = document.querySelector('#sheet-error');
 const sheetWarning = document.querySelector('#sheet-warning');
 const sheetGrid = document.querySelector('#sheet-grid');
 const sheetDetails = document.querySelector('#sheet-grid-preview');
 const sheetButton = document.querySelector('#sheet-convert');
+const paletteSelect = document.querySelector('#sheet-palette');
+const colorsSelect = document.querySelector('#sheet-colors');
+const paletteFileField = document.querySelector('#sheet-palette-file-field');
+const paletteFile = document.querySelector('#sheet-palette-file');
+const swatches = document.querySelector('#sheet-swatches');
 const outputURLs = [];
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const workshopHome = document.querySelector('#workshop-home');
@@ -20,12 +28,57 @@ if (local) {
   document.querySelector('#sheet-hosting').hidden = true;
   document.querySelector('#sheet-studio').href = '/studio/app/';
 }
+// The last conversion: [{name, cell, row, col, canvas}], with the grid it came from.
+let converted = null;
+let customPalette = null;
+
+for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
+  paletteSelect.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
+}
+
+function chosenPalette() {
+  const value = paletteSelect.value;
+  if (value.startsWith('preset:')) return PixelTools.PRESETS[value.slice(7)].colors.map(PixelTools.hexToRgb);
+  if (value === 'file') return customPalette;
+  return null;
+}
+
+function showSwatches() {
+  const palette = chosenPalette();
+  swatches.replaceChildren(...(palette || []).map(rgb => {
+    const chip = document.createElement('span');
+    chip.className = 'swatch';
+    chip.title = PixelTools.rgbToHex(rgb);
+    chip.style.background = PixelTools.rgbToHex(rgb);
+    return chip;
+  }));
+  swatches.hidden = !palette;
+}
+
+function syncPaletteFields() {
+  const value = paletteSelect.value;
+  paletteFileField.hidden = value !== 'file';
+  // A fixed palette decides the colors; the count applies to the automatic choices.
+  colorsSelect.disabled = value !== 'own' && value !== 'shared';
+  showSwatches();
+}
+paletteSelect.addEventListener('change', syncPaletteFields);
+paletteFile.addEventListener('change', async () => {
+  sheetError.textContent = '';
+  customPalette = null;
+  const file = paletteFile.files[0];
+  if (file) {
+    try { customPalette = await PixelTools.readPaletteFile(file); } catch (error) {
+      sheetError.textContent = error.message;
+      paletteFile.value = '';
+    }
+  }
+  showSwatches();
+});
+syncPaletteFields();
 
 function canvas(width, height) {
-  const element = document.createElement('canvas');
-  element.width = width;
-  element.height = height;
-  return element;
+  return PixelTools.canvas(width, height);
 }
 
 function readBackground(data, width, height) {
@@ -145,46 +198,14 @@ function contentBounds({data, width, height}) {
   return right < left ? null : [left, top, right + 1 - left, bottom + 1 - top];
 }
 
-function reducePalette({data}) {
-  const byColor = new Map();
-  for (let p = 0; p < data.length; p += 4) {
-    if (data[p + 3] < 105) {
-      data.fill(0, p, p + 4);
-      continue;
-    }
-    data[p + 3] = 255;
-    const key = (data[p] << 16) | (data[p + 1] << 8) | data[p + 2];
-    if (!byColor.has(key)) byColor.set(key, {rgb: [data[p], data[p + 1], data[p + 2]], pixels: []});
-    byColor.get(key).pixels.push(p);
-  }
-  if (byColor.size <= 16) return;
-  function box(colors) {
-    let channel = 0, span = -1;
-    for (let c = 0; c < 3; c++) {
-      const values = colors.map(color => color.rgb[c]);
-      const range = Math.max(...values) - Math.min(...values);
-      if (range > span) [channel, span] = [c, range];
-    }
-    return {colors, channel, span, count: colors.reduce((sum, color) => sum + color.pixels.length, 0)};
-  }
-  const boxes = [box([...byColor.values()])];
-  while (boxes.length < 16) {
-    boxes.sort((a, b) => b.span * b.count - a.span * a.count);
-    const {colors, channel, count} = boxes.shift();
-    colors.sort((a, b) => a.rgb[channel] - b.rgb[channel]);
-    let split = 0, accumulated = 0;
-    while (split < colors.length - 1 && accumulated < count / 2) accumulated += colors[split++].pixels.length;
-    boxes.push(box(colors.slice(0, split)), box(colors.slice(split)));
-  }
-  for (const {colors, count} of boxes) {
-    const rgb = [0, 1, 2].map(c => Math.round(colors.reduce((total, color) => total + color.rgb[c] * color.pixels.length, 0) / count));
-    for (const {pixels} of colors) {
-      for (const p of pixels) data.set(rgb, p);
-    }
-  }
+function cropPixels({data, width}, [left, top, w, h]) {
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) out.set(data.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
+  return {data: out, width: w, height: h};
 }
 
-async function makeSprite(pixels, tile, output, size, margin) {
+// Smooth: scale the illustration into the cell (the v0.4.0 behavior).
+function smoothSprite(pixels, tile, output, size, margin) {
   const bounds = contentBounds(pixels);
   if (!bounds) return null;
   const [, , w, h] = bounds;
@@ -198,61 +219,46 @@ async function makeSprite(pixels, tile, output, size, margin) {
   const outHeight = Math.max(1, Math.round(h * scale));
   context.imageSmoothingQuality = 'high';
   context.drawImage(tile, ...bounds, Math.floor((size - outWidth) / 2), Math.floor((size - outHeight) / 2), outWidth, outHeight);
-  const reduced = context.getImageData(0, 0, size, size);
-  reducePalette(reduced);
-  if (!contentBounds(reduced)) return null;
-  context.putImageData(reduced, 0, 0);
-  return new Promise(resolve => output.toBlob(resolve, 'image/png'));
+  return {image: context.getImageData(0, 0, size, size)};
 }
 
-const crcTable = Uint32Array.from({length: 256}, (_, index) => {
-  for (let bit = 0; bit < 8; bit++) index = (index >>> 1) ^ (index & 1 ? 0xedb88320 : 0);
-  return index;
-});
-
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) crc = (crc >>> 8) ^ crcTable[(crc ^ byte) & 255];
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-// PNGs are already compressed. Store each as-is using the standard ZIP32 headers.
-async function makeZip(entries) {
-  const encoder = new TextEncoder();
-  const members = [], directory = [];
-  let offset = 0, directorySize = 0;
-  for (const {name, blob} of entries) {
-    const label = encoder.encode(name);
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    const crc = crc32(bytes);
-    const localHeader = new DataView(new ArrayBuffer(30 + label.length));
-    const centralHeader = new DataView(new ArrayBuffer(46 + label.length));
-    localHeader.setUint32(0, 0x04034b50, true);
-    centralHeader.setUint32(0, 0x02014b50, true);
-    centralHeader.setUint16(4, 20, true);
-    for (const [view, delta] of [[localHeader, 0], [centralHeader, 2]]) {
-      view.setUint16(4 + delta, 20, true);
-      view.setUint16(12 + delta, 33, true);
-      view.setUint32(14 + delta, crc, true);
-      view.setUint32(18 + delta, bytes.length, true);
-      view.setUint32(22 + delta, bytes.length, true);
-      view.setUint16(26 + delta, label.length, true);
-    }
-    new Uint8Array(localHeader.buffer).set(label, 30);
-    new Uint8Array(centralHeader.buffer).set(label, 46);
-    centralHeader.setUint32(42, offset, true);
-    members.push(localHeader.buffer, bytes);
-    directory.push(centralHeader.buffer);
-    offset += localHeader.byteLength + bytes.length;
-    directorySize += centralHeader.byteLength;
+function colorCount({data}) {
+  const seen = new Set();
+  for (let p = 0; p < data.length && seen.size <= 64; p += 4) {
+    if (data[p + 3] >= 128) seen.add((data[p] << 16) | (data[p + 1] << 8) | data[p + 2]);
   }
-  const end = new DataView(new ArrayBuffer(22));
-  end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, entries.length, true);
-  end.setUint16(10, entries.length, true);
-  end.setUint32(12, directorySize, true);
-  end.setUint32(16, offset, true);
-  return new Blob([...members, ...directory, end.buffer], {type: 'application/zip'});
+  return seen.size;
+}
+
+// Grid: recover the original dots, then place them at a whole-number scale so nothing blurs.
+// Without a clear grid, small few-color images are already dots; anything else is scaled smoothly.
+function gridSprite(pixels, tile, output, size, margin) {
+  const bounds = contentBounds(pixels);
+  if (!bounds) return null;
+  const crop = cropPixels(pixels, bounds);
+  const room = size - margin * 2;
+  let {pixels: dots, period} = PixelTools.restoreGrid(crop);
+  if (period === 1) {
+    if (Math.max(crop.width, crop.height) > room || colorCount(crop) > 64) {
+      const smooth = smoothSprite(pixels, tile, output, size, margin);
+      return smooth && {...smooth, noGrid: true};
+    }
+    dots = crop;
+  }
+  const largest = Math.max(dots.width, dots.height);
+  const factor = Math.floor(room / largest);
+  let placed;
+  if (factor >= 1) placed = PixelTools.resizeNearest(dots, dots.width * factor, dots.height * factor);
+  else {
+    const scale = room / largest;
+    placed = PixelTools.resizeNearest(dots, Math.max(1, Math.round(dots.width * scale)), Math.max(1, Math.round(dots.height * scale)));
+  }
+  const image = new ImageData(size, size);
+  const left = Math.floor((size - placed.width) / 2), top = Math.floor((size - placed.height) / 2);
+  for (let y = 0; y < placed.height; y++) {
+    image.data.set(placed.data.subarray(y * placed.width * 4, (y + 1) * placed.width * 4), ((top + y) * size + left) * 4);
+  }
+  return {image, period, dots: [dots.width, dots.height], shrunk: factor < 1};
 }
 
 function showGrid(source, {xs, ys}) {
@@ -277,11 +283,26 @@ function showGrid(source, {xs, ys}) {
   sheetDetails.open = false;
 }
 
-function showSprites(entries, size, columns) {
+function clearURLs() {
+  for (const url of outputURLs.splice(0)) URL.revokeObjectURL(url);
+}
+
+function scaleFactor() {
+  return Number(sheetScale.value) || 1;
+}
+
+async function scaledBlob(item, factor) {
+  return PixelTools.toBlob(factor === 1 ? item.canvas : PixelTools.scaled(item.canvas, factor));
+}
+
+// Links save at the chosen scale; the thumbnails always show the dots.
+async function showSprites(items, size, columns) {
+  clearURLs();
   sheetOutput.style.setProperty('--sheet-columns', columns);
+  const factor = scaleFactor();
   const list = document.createDocumentFragment();
-  for (const {name, blob, cell} of entries) {
-    const url = URL.createObjectURL(blob);
+  for (const item of items) {
+    const url = URL.createObjectURL(await scaledBlob(item, factor));
     outputURLs.push(url);
     const sprite = document.createElement('li');
     const preview = document.createElement('div');
@@ -289,20 +310,53 @@ function showSprites(entries, size, columns) {
     const image = document.createElement('img');
     image.width = size;
     image.height = size;
-    image.alt = cell;
+    image.alt = item.cell;
     image.loading = 'lazy';
     image.src = url;
     preview.append(image);
     const link = document.createElement('a');
     link.href = url;
-    link.download = name;
-    link.textContent = name.replace('sprite-', '').replace('.png', '');
-    link.setAttribute('aria-label', cell + 'のPNGを保存');
+    link.download = item.name;
+    link.textContent = item.name.replace('sprite-', '').replace('.png', '');
+    link.setAttribute('aria-label', item.cell + 'のPNGを保存');
     sprite.append(preview, link);
     list.append(sprite);
   }
   sheetOutput.replaceChildren(list);
 }
+
+sheetScale.addEventListener('change', async () => {
+  if (!converted) return;
+  sheetScale.disabled = true;
+  try { await showSprites(converted.items, converted.size, converted.columns); }
+  finally { sheetScale.disabled = false; }
+});
+
+sheetDownload.addEventListener('click', async () => {
+  if (!converted) return;
+  sheetDownload.disabled = true;
+  try {
+    const factor = scaleFactor();
+    const entries = [];
+    for (const item of converted.items) entries.push({name: item.name, blob: await scaledBlob(item, factor)});
+    PixelTools.download(await PixelTools.makeZip(entries), factor === 1 ? 'dot-sprites.zip' : `dot-sprites-x${factor}.zip`);
+  } finally { sheetDownload.disabled = false; }
+});
+
+// One PNG that keeps the original rows and columns; empty cells stay transparent.
+sheetSheetButton.addEventListener('click', async () => {
+  if (!converted) return;
+  sheetSheetButton.disabled = true;
+  try {
+    const factor = scaleFactor();
+    const cell = converted.size * factor;
+    const sheet = canvas(cell * converted.columns, cell * converted.rows);
+    const context = sheet.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    for (const item of converted.items) context.drawImage(item.canvas, item.col * cell, item.row * cell, cell, cell);
+    PixelTools.download(await PixelTools.toBlob(sheet), factor === 1 ? 'dot-sprite-sheet.png' : `dot-sprite-sheet-x${factor}.png`);
+  } finally { sheetSheetButton.disabled = false; }
+});
 
 sheetForm.addEventListener('submit', async event => {
   event.preventDefault();
@@ -310,12 +364,15 @@ sheetForm.addEventListener('submit', async event => {
   const settings = new FormData(sheetForm);
   const rows = Number(settings.get('rows')), columns = Number(settings.get('columns'));
   const size = Number(settings.get('size')), margin = Number(settings.get('margin'));
+  const resize = settings.get('resize'), paletteMode = paletteSelect.value;
+  const colors = Number(colorsSelect.value);
   sheetError.textContent = '';
   sheetWarning.hidden = true;
   sheetDetails.hidden = true;
-  sheetDownload.hidden = true;
+  sheetSave.hidden = true;
+  converted = null;
   sheetOutput.replaceChildren();
-  for (const url of outputURLs.splice(0)) URL.revokeObjectURL(url);
+  clearURLs();
   sheetButton.disabled = true;
   sheetOutput.setAttribute('aria-busy', 'true');
   sheetStatus.textContent = '画像を読み込み中…';
@@ -324,6 +381,9 @@ sheetForm.addEventListener('submit', async event => {
     if (!file || file.size > 10 * 1024 * 1024 || !/^(image\/(png|jpeg|webp))$/.test(file.type)) {
       throw new Error('10 MB以下のPNG・JPEG・WebPを選んでください。');
     }
+    if (size - margin * 2 < 4) throw new Error('余白を減らすか、出力サイズを大きくしてください。');
+    const palette = chosenPalette();
+    if (paletteMode === 'file' && !palette) throw new Error('配色ファイルを選んでください。');
     try { bitmap = await createImageBitmap(file); } catch {
       throw new Error('画像を読み込めませんでした。別の画像を選んでください。');
     }
@@ -334,7 +394,7 @@ sheetForm.addEventListener('submit', async event => {
     const context = source.getContext('2d', {willReadFrequently: true});
     context.drawImage(bitmap, 0, 0);
     const grid = analyzeSheet(context, width, height, rows, columns);
-    const entries = [], blanks = [];
+    const prepared = [], blanks = [];
     const tile = canvas(1, 1), output = canvas(size, size);
     const pad = value => String(value).padStart(2, '0');
     for (let row = 0; row < rows; row++) {
@@ -344,23 +404,52 @@ sheetForm.addEventListener('submit', async event => {
         const pixels = context.getImageData(x, y, grid.xs[col + 1] - x, grid.ys[row + 1] - y);
         if (!grid.transparent) cutBackground(pixels);
         const cell = `${row + 1}行${col + 1}列`;
-        const blob = await makeSprite(pixels, tile, output, size, margin);
-        if (blob) entries.push({name: `sprite-${pad(row + 1)}-${pad(col + 1)}.png`, blob, cell});
+        const sprite = resize === 'grid' ? gridSprite(pixels, tile, output, size, margin) : smoothSprite(pixels, tile, output, size, margin);
+        if (sprite) prepared.push({...sprite, name: `sprite-${pad(row + 1)}-${pad(col + 1)}.png`, cell, row, col});
         else blanks.push(cell);
       }
+      // Let the page repaint between rows.
+      await new Promise(resolve => setTimeout(resolve));
+    }
+    // Colors are decided after every cell is ready, so the whole sheet can share one palette.
+    let usedPalette = palette;
+    if (paletteMode === 'shared' && prepared.length) usedPalette = PixelTools.sharedPalette(prepared.map(item => item.image), colors);
+    const items = [];
+    for (const item of prepared) {
+      if (usedPalette) PixelTools.mapToPalette(item.image, usedPalette);
+      else PixelTools.reduceOwn(item.image, colors);
+      if (!contentBounds(item.image)) { blanks.push(item.cell); continue; }
+      const cellCanvas = canvas(size, size);
+      cellCanvas.getContext('2d').putImageData(item.image, 0, 0);
+      items.push({...item, canvas: cellCanvas});
     }
     showGrid(source, grid);
-    if (grid.crossing) {
-      sheetWarning.hidden = false;
-      sheetWarning.textContent = '一部の切り出し線が素材にかかっている可能性があります。元画像と切り出し線を確認してください。';
+    const warnings = [];
+    if (grid.crossing) warnings.push('一部の切り出し線が素材にかかっている可能性があります。元画像と切り出し線を確認してください。');
+    const shrunk = items.filter(item => item.shrunk);
+    if (shrunk.length) {
+      const largest = Math.max(...shrunk.map(item => Math.max(...item.dots)));
+      const fits = [16, 24, 32, 48, 64].find(s => s > size && s - margin * 2 >= largest);
+      warnings.push(`${shrunk.length}枚は元のドット（最大${largest}ドット）が出力サイズに収まらないため縮めました。` +
+        (fits ? `出力サイズを${fits}にすると縮めずに済みます。` : '余白を減らすと縮める量が減ります。'));
     }
-    if (!entries.length) throw new Error('透過ドット絵にできる区画がありませんでした。元画像と行・列を確認してください。');
-    const zipURL = URL.createObjectURL(await makeZip(entries));
-    outputURLs.push(zipURL);
-    sheetDownload.href = zipURL;
-    sheetDownload.hidden = false;
-    showSprites(entries, size, columns);
-    sheetStatus.textContent = `${entries.length}枚 · ${size} × ${size}px` + (blanks.length ? ` · 空の区画 ${blanks.length}件（${blanks.join('、')}）` : '');
+    const noGrid = items.filter(item => item.noGrid).length;
+    if (noGrid) warnings.push(`${noGrid}枚は元のドットの格子が見つからなかったため、なめらかに縮めました（ドット絵風に描いた絵など）。`);
+    if (warnings.length) {
+      sheetWarning.hidden = false;
+      sheetWarning.textContent = warnings.join(' ');
+    }
+    if (!items.length) throw new Error('透過ドット絵にできる区画がありませんでした。元画像と行・列を確認してください。');
+    converted = {items, size, rows, columns};
+    await showSprites(items, size, columns);
+    sheetSave.hidden = false;
+    const total = PixelTools.countColors(items.map(item => item.image));
+    const periods = items.map(item => item.period).filter(period => period > 1);
+    const gridNote = resize === 'grid' && periods.length
+      ? ` · ${periods.length}枚で元のドット（約${(periods.reduce((a, b) => a + b, 0) / periods.length).toFixed(1)}px角）を拾いました`
+      : '';
+    sheetStatus.textContent = `${items.length}枚 · ${size} × ${size}px · 全体で${total}色${gridNote}` +
+      (blanks.length ? ` · 空の区画 ${blanks.length}件（${blanks.join('、')}）` : '');
   } catch (error) {
     sheetError.textContent = error.message || '変換を完了できませんでした。';
     sheetStatus.textContent = '変換結果はありません。';

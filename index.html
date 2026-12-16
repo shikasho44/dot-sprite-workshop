@@ -6,6 +6,7 @@
   <title>ドット絵工房</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <script src="/pixel-tools.js" defer></script>
   <script src="/project-api.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/motion.js" defer></script>
@@ -61,6 +62,21 @@
           <p class="hint" id="reference-hint">透過PNGか、周囲が単色の画像が適しています。PNG・JPEG・WebP、10 MBまで。</p>
           <p class="hint" id="reference-setup" hidden>AIで描き直すには、対応するNVIDIA GPUで Setup-Image-Editing.cmd を実行してください。</p>
           <p id="reference-error" class="field-error" aria-live="polite"></p>
+          <fieldset id="finish" class="finish">
+            <legend>仕上がり</legend>
+            <div class="finish-grid">
+              <label for="finish-size">大きさ<select id="finish-size"><option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32" selected>32 × 32</option><option value="48">48 × 48</option><option value="64">64 × 64</option></select></label>
+              <label for="finish-margin">余白<select id="finish-margin"><option value="0">0 px</option><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
+              <label for="finish-colors">色数<select id="finish-colors"><option value="4">4色</option><option value="8">8色</option><option value="16" selected>16色</option><option value="32">32色</option></select></label>
+              <label for="finish-palette">配色<select id="finish-palette"><option value="auto" selected>絵から選ぶ</option><option value="file">配色ファイル…</option></select></label>
+            </div>
+            <div id="finish-file-field" hidden>
+              <input id="finish-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-label="配色ファイル" aria-describedby="finish-file-hint">
+              <p class="hint" id="finish-file-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
+            </div>
+            <div class="palette-swatches" id="finish-swatches" aria-label="使う色" hidden></div>
+            <p class="hint">人物や細かい絵は 48 か 64 にすると目や模様が残りやすくなります。</p>
+          </fieldset>
         </div>
         <label class="prompt-label" for="prompt">描きたいもの</label>
         <textarea name="prompt" id="prompt" maxlength="200" rows="3" required placeholder="例　金色の鍵"></textarea>
@@ -82,6 +98,13 @@
           </div>
           <p class="hint" id="translation-hint">誤訳があれば英語で直して、同じ設定で作り直せます。</p>
         </form>
+        <div class="save-bar" id="save-bar">
+          <label for="save-scale">保存の倍率
+            <select id="save-scale"><option value="1" selected>×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+          </label>
+          <button type="button" id="save-zip">全部をZIPで保存</button>
+          <button type="button" id="save-sheet">1枚のシートで保存</button>
+        </div>
         <p id="studio-handoff-status" role="status"></p>
         <div id="results" class="tiles" aria-busy="false"></div>
       </section>

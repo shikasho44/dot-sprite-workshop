@@ -8,7 +8,8 @@ async function sendCandidateToStudio(button) {
   try {
     await projectReady;
     const project = activeProject();
-    const item = await spriteHandoff.pack(link.href, link.download);
+    // The save link may be enlarged; Studio always gets the original dots.
+    const item = await spriteHandoff.pack(card.querySelector('img').src, link.download);
     await projectAPI.sendStudio(project, 'Studioへ渡した候補 · ' + link.download, [item], null);
   } catch (error) {
     spriteLinkStatus.textContent = error.message;

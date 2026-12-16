@@ -171,17 +171,24 @@ class Generators:
         return {'model': key, 'size': size, 'seed': seed, 'seconds': elapsed,
                 'load_seconds': ready - load_start if cold else 0, 'images': encoded}
 
-    def reference_preview(self, raw):
+    @staticmethod
+    def finish_summary(finish):
+        palette = finish['palette']
+        return {'size': finish['size'], 'margin': finish['margin'], 'colors': finish['colors'],
+                'palette': ['#%02x%02x%02x' % rgb for rgb in palette] if palette else None}
+
+    def reference_preview(self, raw, finish):
         from reference import encode_png, load_input, remove_background, sprite
 
-        return {'model': REFERENCE, 'size': 32, 'seed': secrets.randbits(31),
-                'original': encode_png(sprite(remove_background(load_input(raw)))), 'images': []}
+        return {'model': REFERENCE, 'size': finish['size'], 'seed': secrets.randbits(31),
+                'finish': self.finish_summary(finish),
+                'original': encode_png(sprite(remove_background(load_input(raw)), **finish)), 'images': []}
 
-    def generate_from_image(self, prompt, raw, english=None):
+    def generate_from_image(self, prompt, raw, english, finish):
         from reference import encode_png, load_input, redraw, remove_background, sprite
 
         image = remove_background(load_input(raw))
-        original = encode_png(sprite(image))
+        original = encode_png(sprite(image, **finish))
         with self.lock:
             import torch
 
@@ -195,8 +202,9 @@ class Generators:
             self.translator = None
             torch.cuda.empty_cache()
             seed = secrets.randbits(31)
-            images, seconds = redraw(image, instruction, seed)
-        return {'model': REFERENCE, 'size': 32, 'seed': seed, 'seconds': seconds,
+            images, seconds = redraw(image, instruction, seed, finish)
+        return {'model': REFERENCE, 'size': finish['size'], 'seed': seed, 'seconds': seconds,
+                'finish': self.finish_summary(finish),
                 'translation': translation, 'translation_seconds': translation_seconds,
                 'translation_edited': bool(english), 'original': original, 'images': images}
 
@@ -212,6 +220,7 @@ PAGES = {
     '/sheet.html': (HERE / 'sheet.html', 'text/html; charset=utf-8'),
     '/sheet.css': (HERE / 'sheet.css', 'text/css; charset=utf-8'),
     '/sheet.js': (HERE / 'sheet.js', 'text/javascript; charset=utf-8'),
+    '/pixel-tools.js': (HERE / 'pixel-tools.js', 'text/javascript; charset=utf-8'),
     '/style.css': (HERE / 'style.css', 'text/css; charset=utf-8'),
     '/app.js': (HERE / 'app.js', 'text/javascript; charset=utf-8'),
     '/motion.js': (HERE / 'motion.js', 'text/javascript; charset=utf-8'),
@@ -324,6 +333,13 @@ class Handler(BaseHTTPRequestHandler):
                 image = payload.get('image')
                 if not isinstance(image, str) or not image:
                     raise ValueError()
+                from reference import ReferenceError as FinishError, parse_finish
+
+                try:
+                    finish = parse_finish(payload.get('finish'))
+                except FinishError as exc:
+                    self.send_json(400, {'error': str(exc)})
+                    return
             elif not isinstance(model, str) or (model not in MODELS and model != COMPARE):
                 raise ValueError()
         except ValueError:
@@ -332,9 +348,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             if preview_only:
-                result = ENGINE.reference_preview(image)
+                result = ENGINE.reference_preview(image, finish)
             elif image_mode:
-                result = ENGINE.generate_from_image(prompt.strip(), image, english)
+                result = ENGINE.generate_from_image(prompt.strip(), image, english, finish)
             else:
                 result = ENGINE.generate(model, prompt.strip(), english)
         except ValueError as exc:

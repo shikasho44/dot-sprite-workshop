@@ -23,6 +23,8 @@ const WITH_MODELS = process.argv.includes('--models');
 const PYTHON = process.env.SPRITE_PYTHON ||
   path.join(process.env.LOCALAPPDATA || os.homedir(), 'DotSpriteWorkshop', 'venv-v1', 'Scripts', 'python.exe');
 const MODEL_DIRS = ['pixelart-50m', 'ubanova-16', 'translation'];
+const PIXEL_PRESETS = Object.fromEntries(Object.entries(require(path.join(APP, 'pixel-tools.js')).PRESETS)
+  .map(([key, preset]) => [key, preset.colors]));
 
 function loadPlaywright() {
   for (const candidate of [process.env.PLAYWRIGHT_CORE, 'playwright-core'].filter(Boolean)) {
@@ -71,6 +73,68 @@ async function pngFromPage(page, kind) {
     return c.toDataURL('image/png').split(',')[1];
   }, kind);
   return {name: `${kind}.png`, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64')};
+}
+
+// Four 8 x 8 dot sprites in three colors each, for the grid-restore check.
+const DOT_COLORS = [['#c0392b', '#7b241c', '#f5b041'], ['#2e86c1', '#1b4f72', '#85c1e9'], ['#27ae60', '#145a32', '#f4d03f'], ['#8e44ad', '#4a235a', '#d7bde2']];
+const DOT_SPRITES = DOT_COLORS.map((colors, s) => Array.from({length: 64}, (_, i) => {
+  const x = i % 8, y = Math.floor(i / 8);
+  if ((x + y + s) % 7 === 0) return null;
+  return colors[(x * 3 + y * 5 + s) % 3];
+}));
+
+async function pixelSheet(page, scale) {
+  const base64 = await page.evaluate(({sprites, scale}) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 200;
+    // Transparent background: a 1-dot hole on a white sheet stays white (background removal keeps
+    // small enclosed areas), which would test the cutout rather than the grid.
+    const g = c.getContext('2d');
+    sprites.forEach((dots, s) => {
+      const ox = (s % 2) * 100 + 50 - 4 * scale, oy = Math.floor(s / 2) * 100 + 50 - 4 * scale;
+      dots.forEach((color, i) => {
+        if (!color) return;
+        g.fillStyle = color;
+        g.fillRect(ox + (i % 8) * scale, oy + Math.floor(i / 8) * scale, scale, scale);
+      });
+    });
+    return c.toDataURL('image/png').split(',')[1];
+  }, {sprites: DOT_SPRITES, scale});
+  return {name: 'pixel-sheet.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64')};
+}
+
+function pngSize(buffer) {
+  return [buffer.readUInt32BE(16), buffer.readUInt32BE(20)];
+}
+
+function zipSummary(buffer) {
+  const count = buffer.readUInt16LE(buffer.length - 22 + 10);
+  const nameLength = buffer.readUInt16LE(26);
+  return {count, firstPng: pngSize(buffer.subarray(30 + nameLength))};
+}
+
+async function savedBytes(page, click) {
+  const [download] = await Promise.all([page.waitForEvent('download'), click()]);
+  return {name: download.suggestedFilename(), bytes: fs.readFileSync(await download.path())};
+}
+
+// Colors used by the result images on the page, as #rrggbb.
+function imageColors(page, selector) {
+  return page.locator(selector).evaluateAll(async images => {
+    const seen = new Set();
+    for (const image of images) {
+      await image.decode();
+      const c = document.createElement('canvas');
+      c.width = image.naturalWidth; c.height = image.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(image, 0, 0);
+      const {data} = g.getImageData(0, 0, c.width, c.height);
+      for (let p = 0; p < data.length; p += 4) {
+        if (data[p + 3]) seen.add('#' + [data[p], data[p + 1], data[p + 2]].map(v => v.toString(16).padStart(2, '0')).join(''));
+      }
+    }
+    return [...seen];
+  });
 }
 
 function watchConsole(page, errors) {
@@ -130,6 +194,42 @@ async function checkWithoutModels(browser, base, report) {
   await page.waitForFunction(() => /10コマ/.test(document.querySelector('#motion-status').textContent));
   await page.click('#motion-close');
 
+  // Finish options: size, color count and a fixed palette.
+  const gameboy = ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'];
+  await page.selectOption('#finish-size', '48');
+  await page.selectOption('#finish-colors', '8');
+  await page.selectOption('#finish-palette', 'preset:gameboy');
+  assert.equal(await page.locator('#finish-swatches .swatch').count(), 4);
+  await page.click('#submit');
+  await page.waitForFunction(() => /48 × 48 px/.test(document.querySelector('#status').textContent));
+  assert.equal(await page.locator('#results img').first().evaluate(image => image.naturalWidth), 48);
+  report.finish_colors = await imageColors(page, '#results img');
+  assert.ok(report.finish_colors.length <= 4 && report.finish_colors.every(color => gameboy.includes(color)), '配色の外の色がある');
+  await page.locator('#results').screenshot({path: path.join(OUT, '05_finish_48_gameboy.png')});
+
+  // Saving at x4: link, ZIP and one sheet. Studio still gets the original dots.
+  await page.selectOption('#save-scale', '4');
+  await page.waitForFunction(() => document.querySelector('#results a[download]').href.length > 0 &&
+    document.querySelector('#results a[download]').href !== document.querySelector('#results img').src);
+  report.scaled_link = await page.locator('#results a[download]').first().evaluate(async link => {
+    const image = new Image();
+    image.src = link.href;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  });
+  assert.deepEqual(report.scaled_link, [192, 192]);
+  const zip = await savedBytes(page, () => page.click('#save-zip'));
+  report.saved_zip = {name: zip.name, ...zipSummary(zip.bytes)};
+  assert.deepEqual([report.saved_zip.count, ...report.saved_zip.firstPng], [1, 192, 192]);
+  const sheet = await savedBytes(page, () => page.click('#save-sheet'));
+  report.saved_sheet = {name: sheet.name, size: pngSize(sheet.bytes)};
+  assert.deepEqual(report.saved_sheet.size, [192, 192]);
+  await page.locator('[data-to-studio]').first().click();
+  await page.waitForURL(/\/studio\/app\//);
+  await page.waitForFunction(() => /コマ入っています/.test(document.querySelector('#dropzone').textContent));
+  report.studio_received = (await page.locator('#dropNote').textContent()).trim();
+  assert.match(report.studio_received, /^48 × 48 px/);
+
   // Sheet conversion, 2 x 2.
   await page.goto(base + '/sheet.html');
   await page.locator('#sheet-input').setInputFiles(await pngFromPage(page, 'sheet'));
@@ -137,6 +237,79 @@ async function checkWithoutModels(browser, base, report) {
   await page.fill('#sheet-cols', '2');
   await page.click('#sheet-convert');
   await page.waitForFunction(() => document.querySelector('#sheet-results').childElementCount === 4);
+
+  // One palette for the whole sheet.
+  await page.selectOption('#sheet-palette', 'shared');
+  await page.selectOption('#sheet-colors', '4');
+  await page.click('#sheet-convert');
+  await page.waitForFunction(() => /全体で\d+色/.test(document.querySelector('#sheet-status').textContent) && !document.querySelector('#sheet-save').hidden);
+  report.shared_colors = (await imageColors(page, '#sheet-results img')).length;
+  assert.ok(report.shared_colors <= 4, `シート全体で${report.shared_colors}色ある`);
+
+  // A fixed palette, and a palette file.
+  const pico = PIXEL_PRESETS['pico-8'];
+  await page.selectOption('#sheet-palette', 'preset:pico-8');
+  assert.equal(await page.locator('#sheet-colors').isDisabled(), true);
+  await page.click('#sheet-convert');
+  await page.waitForFunction(() => !document.querySelector('#sheet-save').hidden && !document.querySelector('#sheet-convert').disabled);
+  const picoUsed = await imageColors(page, '#sheet-results img');
+  assert.ok(picoUsed.every(color => pico.includes(color)), 'PICO-8 の外の色がある');
+  await page.selectOption('#sheet-palette', 'file');
+  await page.locator('#sheet-palette-file').setInputFiles({name: 'three.hex', mimeType: 'text/plain', buffer: Buffer.from('ff0000\n00ff00\n0000ff\n')});
+  await page.waitForFunction(() => document.querySelectorAll('#sheet-swatches .swatch').length === 3);
+
+  // Scale and one-sheet saving.
+  await page.selectOption('#sheet-palette', 'own');
+  await page.selectOption('#sheet-colors', '16');
+  await page.click('#sheet-convert');
+  await page.waitForFunction(() => !document.querySelector('#sheet-save').hidden && !document.querySelector('#sheet-convert').disabled);
+  await page.selectOption('#sheet-scale', '2');
+  await page.waitForFunction(() => !document.querySelector('#sheet-scale').disabled);
+  const sheetZip = await savedBytes(page, () => page.click('#sheet-download'));
+  report.sheet_zip_x2 = {name: sheetZip.name, ...zipSummary(sheetZip.bytes)};
+  assert.deepEqual([report.sheet_zip_x2.count, ...report.sheet_zip_x2.firstPng], [4, 64, 64]);
+  const onePng = await savedBytes(page, () => page.click('#sheet-sheet'));
+  report.sheet_png_x2 = {name: onePng.name, size: pngSize(onePng.bytes)};
+  assert.deepEqual(report.sheet_png_x2.size, [128, 128]);
+  await page.selectOption('#sheet-scale', '1');
+  await page.waitForFunction(() => !document.querySelector('#sheet-scale').disabled);
+
+  // Grid restore: an x4 dot sheet comes back dot for dot; the plain illustration falls back to smooth.
+  await page.locator('#sheet-input').setInputFiles(await pixelSheet(page, 4));
+  await page.selectOption('#sheet-size', '16');
+  await page.selectOption('#sheet-resize', 'grid');
+  await page.click('#sheet-convert');
+  await page.waitForFunction(() => !document.querySelector('#sheet-save').hidden && !document.querySelector('#sheet-convert').disabled);
+  report.grid_status = await page.locator('#sheet-status').textContent();
+  assert.match(report.grid_status, /4枚で元のドット（約4\.0px角）/);
+  report.grid_wrong_dots = await page.locator('#sheet-results img').evaluateAll(async (images, sprites) => {
+    const wrong = [];
+    for (const [s, image] of images.entries()) {
+      await image.decode();
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      const g = c.getContext('2d');
+      g.drawImage(image, 0, 0);
+      const {data} = g.getImageData(0, 0, 16, 16);
+      let count = 0;
+      for (let i = 0; i < 64; i++) {
+        const p = ((4 + Math.floor(i / 8)) * 16 + 4 + i % 8) * 4;
+        const got = data[p + 3] ? '#' + [data[p], data[p + 1], data[p + 2]].map(v => v.toString(16).padStart(2, '0')).join('') : null;
+        if (got !== sprites[s][i]) count++;
+      }
+      wrong.push(count);
+    }
+    return wrong;
+  }, DOT_SPRITES);
+  assert.deepEqual(report.grid_wrong_dots, [0, 0, 0, 0], '元のドットに戻らない');
+  await page.locator('#sheet-input').setInputFiles(await pngFromPage(page, 'sheet'));
+  await page.click('#sheet-convert');
+  await page.waitForFunction(() => !document.querySelector('#sheet-save').hidden && !document.querySelector('#sheet-convert').disabled);
+  report.grid_fallback = await page.locator('#sheet-warning').textContent();
+  assert.match(report.grid_fallback, /格子が見つからなかった/);
+  await page.screenshot({path: path.join(OUT, '06_sheet_options.png'), fullPage: true});
+  await page.selectOption('#sheet-resize', 'smooth');
+  await page.selectOption('#sheet-size', '32');
 
   // Bundled Studio: inline style swatches, guide styles and video input must not be blocked.
   await page.goto(base + '/studio/app/');
@@ -189,7 +362,7 @@ async function checkWithoutModels(browser, base, report) {
 }
 
 async function checkWithModels(browser, base, report) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}});
+  const page = await browser.newPage({viewport: {width: 1280, height: 900}, acceptDownloads: true});
   page.setDefaultTimeout(240000);
   const errors = [];
   watchConsole(page, errors);
@@ -205,6 +378,15 @@ async function checkWithModels(browser, base, report) {
   report.english_ms = Date.now() - started;
   assert.equal(await page.locator('#results img').count(), 4);
   assert.equal(await page.locator('#translation').isHidden(), true);
+  // Four candidates saved at x2: a ZIP of four and one 4 x 1 sheet.
+  await page.selectOption('#save-scale', '2');
+  const candidates = await savedBytes(page, () => page.click('#save-zip'));
+  report.candidates_zip_x2 = {name: candidates.name, ...zipSummary(candidates.bytes)};
+  assert.deepEqual([report.candidates_zip_x2.count, ...report.candidates_zip_x2.firstPng], [4, 64, 64]);
+  const candidateSheet = await savedBytes(page, () => page.click('#save-sheet'));
+  report.candidates_sheet_x2 = {name: candidateSheet.name, size: pngSize(candidateSheet.bytes)};
+  assert.deepEqual(report.candidates_sheet_x2.size, [256, 64]);
+  await page.selectOption('#save-scale', '1');
 
   // Japanese input shows the translation, which the user can correct and regenerate.
   await page.locator('input[name="model"][value="ubanova-16"]').check();

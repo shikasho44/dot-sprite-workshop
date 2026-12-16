@@ -90,18 +90,27 @@ function showBatches(data) {
   status.textContent = '2モデル · 計8案' + edited;
 }
 
+function finishNote(data) {
+  const size = data.size || 32;
+  const finish = data.finish;
+  if (!finish) return `${size} × ${size} px`;
+  const palette = finish.palette ? ` · 配色${finish.palette.length}色` : '';
+  return `${size} × ${size} px · ${finish.colors}色まで${palette}`;
+}
+
 function showReference(data) {
+  const note = finishNote(data);
   const groups = [
-    ['変換見本', '元の形と色を残した32 × 32 px',
+    ['変換見本', `元の形と色を残した${note}`,
       makeTiles(['data:image/png;base64,' + data.original], `original-${data.seed}`)],
   ];
   if (data.images.length) {
-    groups.push(['AIで描き直した4案', `FLUX.2 Klein 4B · 32 × 32 px · ${data.seconds.toFixed(1)}秒`,
+    groups.push(['AIで描き直した4案', `FLUX.2 Klein 4B · ${note} · ${data.seconds.toFixed(1)}秒`,
       makeTiles(data.images.map(image => 'data:image/png;base64,' + image), `reference-${data.seed}`)]);
   }
   results.className = 'reference-results';
   results.replaceChildren(...groups.map(([name, detail, items]) => resultGroup(name, detail, items)));
-  status.textContent = data.images.length ? '変換見本1枚 · AI 4案' : '変換見本1枚 · 32 × 32 px';
+  status.textContent = data.images.length ? '変換見本1枚 · AI 4案' : `変換見本1枚 · ${note}`;
 }
 
 function referenceData(file) {
@@ -122,6 +131,7 @@ function setReferenceFile(file) {
 
 function showGeneration(data, prompt) {
   showBatches(data);
+  applySaveScale();
   translationText.value = data.translation || '';
   translation.hidden = !data.translation;
   translationSource = data.translation ? {prompt} : null;
@@ -144,6 +154,134 @@ function restoreGeneration(saved) {
 }
 
 results.replaceChildren(...makeTiles(Array.from({length: 4}, (_, i) => `/sample/${i + 1}.png`), 'sample-chest'));
+
+// ---- Finish options for "画像から作る"
+const finishSize = document.querySelector('#finish-size');
+const finishMargin = document.querySelector('#finish-margin');
+const finishColors = document.querySelector('#finish-colors');
+const finishPalette = document.querySelector('#finish-palette');
+const finishFileField = document.querySelector('#finish-file-field');
+const finishFile = document.querySelector('#finish-file');
+const finishSwatches = document.querySelector('#finish-swatches');
+let finishCustom = null;
+for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
+  finishPalette.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
+}
+
+function finishPaletteColors() {
+  const value = finishPalette.value;
+  if (value.startsWith('preset:')) return PixelTools.PRESETS[value.slice(7)].colors.map(PixelTools.hexToRgb);
+  if (value === 'file') return finishCustom;
+  return null;
+}
+
+function syncFinish() {
+  finishFileField.hidden = finishPalette.value !== 'file';
+  const palette = finishPaletteColors();
+  finishSwatches.replaceChildren(...(palette || []).map(rgb => {
+    const chip = document.createElement('span');
+    chip.className = 'swatch';
+    chip.title = PixelTools.rgbToHex(rgb);
+    chip.style.background = PixelTools.rgbToHex(rgb);
+    return chip;
+  }));
+  finishSwatches.hidden = !palette;
+}
+finishPalette.addEventListener('change', syncFinish);
+finishFile.addEventListener('change', async () => {
+  referenceError.textContent = '';
+  finishCustom = null;
+  const file = finishFile.files[0];
+  if (file) {
+    try { finishCustom = await PixelTools.readPaletteFile(file); } catch (error) {
+      referenceError.textContent = error.message;
+      finishFile.value = '';
+    }
+  }
+  syncFinish();
+});
+
+function finishSettings() {
+  const size = Number(finishSize.value), margin = Number(finishMargin.value);
+  if (size - margin * 2 < 8) throw new Error('余白を減らすか、大きさを大きくしてください。');
+  const palette = finishPaletteColors();
+  if (finishPalette.value === 'file' && !palette) throw new Error('配色ファイルを選んでください。');
+  return {size, margin, colors: Number(finishColors.value), palette: palette ? palette.map(PixelTools.rgbToHex) : null};
+}
+
+// ---- Saving at a scale, as a ZIP, or as one sheet. Thumbnails and Studio always use the original dots.
+const saveScale = document.querySelector('#save-scale');
+const saveZip = document.querySelector('#save-zip');
+const saveSheet = document.querySelector('#save-sheet');
+let scaleRevision = 0;
+
+function scaleFactorForSave() {
+  return Number(saveScale.value) || 1;
+}
+
+async function loadedImage(image) {
+  if (!image.complete || !image.naturalWidth) await image.decode();
+  return image;
+}
+
+async function applySaveScale() {
+  const revision = ++scaleRevision;
+  const factor = scaleFactorForSave();
+  for (const node of results.querySelectorAll('.tile')) {
+    const image = node.querySelector('img');
+    const link = node.querySelector('a[download]');
+    if (factor === 1) { link.href = image.src; continue; }
+    try {
+      const url = PixelTools.scaled(await loadedImage(image), factor).toDataURL('image/png');
+      if (revision === scaleRevision) link.href = url;
+    } catch { link.href = image.src; }
+  }
+}
+saveScale.addEventListener('change', applySaveScale);
+
+function shownTiles() {
+  return [...results.querySelectorAll('.tile')].map(node => ({
+    image: node.querySelector('img'), name: node.querySelector('a[download]').download,
+  }));
+}
+
+function bundleName(tiles, suffix) {
+  const factor = scaleFactorForSave();
+  const base = tiles[0].name.replace(/-\d+\.png$/, '') || 'dot-sprites';
+  return `${base}${factor > 1 ? '-x' + factor : ''}${suffix}`;
+}
+
+saveZip.addEventListener('click', async () => {
+  const tiles = shownTiles();
+  if (!tiles.length) return;
+  saveZip.disabled = true;
+  try {
+    const factor = scaleFactorForSave();
+    const entries = [];
+    for (const {image, name} of tiles) {
+      entries.push({name, blob: await PixelTools.toBlob(PixelTools.scaled(await loadedImage(image), factor))});
+    }
+    PixelTools.download(await PixelTools.makeZip(entries), bundleName(tiles, '.zip'));
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = error.message || 'ZIPを作れませんでした。';
+  } finally { saveZip.disabled = false; }
+});
+
+saveSheet.addEventListener('click', async () => {
+  const tiles = shownTiles();
+  if (!tiles.length) return;
+  saveSheet.disabled = true;
+  try {
+    const images = await Promise.all(tiles.map(tile => loadedImage(tile.image)));
+    const columns = images.length <= 5 ? images.length : 4;
+    const sheet = PixelTools.packSheet(images, columns, scaleFactorForSave());
+    PixelTools.download(await PixelTools.toBlob(sheet), bundleName(tiles, '-sheet.png'));
+  } catch (error) {
+    status.classList.add('error');
+    status.textContent = error.message || 'シートを作れませんでした。';
+  } finally { saveSheet.disabled = false; }
+});
 
 function modelAvailable(value) {
   if (!installed) return true;
@@ -266,6 +404,13 @@ async function runGeneration(english = null) {
     referenceInput.focus();
     return;
   }
+  let finish = null;
+  if (isReference) {
+    try { finish = finishSettings(); } catch (error) {
+      referenceError.textContent = error.message;
+      return;
+    }
+  }
   setBusy(true);
   status.classList.remove('error');
   status.textContent = english !== null ? '直した英訳で作り直しています…'
@@ -274,7 +419,7 @@ async function runGeneration(english = null) {
   try {
     await projectReady;
     const project = activeProject();
-    const request = isReference ? {prompt, image: await referenceData(file), image_name: file.name}
+    const request = isReference ? {prompt, image: await referenceData(file), image_name: file.name, finish}
       : {model: values.get('model'), prompt};
     if (english !== null && !previewOnly) request.english = english;
     if (project) request.project = project;
