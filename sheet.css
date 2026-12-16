@@ -31,3 +31,4 @@
 .secondary { border: 1px solid var(--accent); background: var(--panel); color: var(--accent); padding: 9px 13px; font-weight: 700; cursor: pointer; }
 .secondary:hover { background: var(--tint); }
 .sheet-download:disabled { opacity: .6; cursor: wait; }
+.sheet-options .sheet-settings { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
