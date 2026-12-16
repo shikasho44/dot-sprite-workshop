@@ -68,8 +68,17 @@ textarea { display: block; width: 100%; resize: vertical; min-height: 82px; padd
 h2 { font-size: 1.3rem; }
 #status { color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
 #status.error { color: var(--error); }
-.translation { margin-bottom: 10px; padding: 7px 10px; background: var(--tint); color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
-.translation span { margin-left: .5em; color: var(--ink); }
+.translation { margin-bottom: 10px; padding: 9px 10px 2px; border: 0; background: var(--tint); color: var(--muted); font-size: .82rem; }
+.translation label { display: block; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
+.translation-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.translation-row input { flex: 1 1 260px; min-width: 0; padding: 6px 8px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); font-family: var(--font-detail); font-size: .85rem; }
+.translation-row button { padding: 6px 10px; border: 1px solid var(--accent); background: var(--panel); color: var(--accent); font-weight: 700; cursor: pointer; }
+.translation-row button:hover { background: var(--accent); color: var(--on-accent); }
+.translation-row button:disabled { opacity: .6; cursor: wait; }
+.translation .hint { margin: 5px 0 6px; }
+.notice { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--error); background: #f8ebe7; color: var(--ink); font-size: .8rem; line-height: 1.6; }
+.model:has(:disabled) { cursor: not-allowed; color: var(--muted); background: transparent; border-style: dashed; }
+.model .missing { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--error); color: var(--error); font: 700 .7rem var(--font-body); font-style: normal; }
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .reference-results { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }

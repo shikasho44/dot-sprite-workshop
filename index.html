@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ドット絵工房</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <script src="/project-api.js" defer></script>
   <script src="/app.js" defer></script>
@@ -52,6 +53,7 @@
           <label class="model"><input name="model" type="radio" value="pixelart-50m" checked><span>pixelart-50m<small>32 × 32 px</small></span></label>
           <label class="model"><input name="model" type="radio" value="ubanova-16"><span>UbaNova-16<small>16 × 16 px</small></span></label>
           <label class="model compare-option"><input name="model" type="radio" value="compare"><span>2モデルを比較<small>4案ずつ · 計8案</small></span></label>
+          <p id="model-notice" class="notice" role="status" hidden></p>
         </fieldset>
         <div id="reference-fields" hidden>
           <label class="prompt-label" for="reference-image">元画像</label>
@@ -72,7 +74,14 @@
       </form>
       <section class="results" aria-labelledby="results-title">
         <div class="result-head"><h2 id="results-title" tabindex="-1">候補</h2><p id="status" role="status" aria-live="polite">見本 · pixelart-50m</p></div>
-        <p id="translation" class="translation" hidden>画像生成に使った英訳 <span lang="en"></span></p>
+        <form id="translation" class="translation" autocomplete="off" hidden>
+          <label for="translation-text">画像生成に使った英訳</label>
+          <div class="translation-row">
+            <input id="translation-text" name="english" lang="en" maxlength="200" required aria-describedby="translation-hint">
+            <button id="translation-retry" type="submit">この英訳で作り直す</button>
+          </div>
+          <p class="hint" id="translation-hint">誤訳があれば英語で直して、同じ設定で作り直せます。</p>
+        </form>
         <p id="studio-handoff-status" role="status"></p>
         <div id="results" class="tiles" aria-busy="false"></div>
       </section>

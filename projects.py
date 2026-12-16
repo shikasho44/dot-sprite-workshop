@@ -103,6 +103,8 @@ def save_generation(project, prompt, result, original=None):
     model = {'compare': '2モデル比較', 'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16'}.get(result['model'])
     if model:
         label += ' · ' + model
+    if result.get('translation_edited'):
+        label += ' · 英訳を手直し'
     return save_entry(project, 'generation', label, {'prompt': prompt, 'result': result, 'input': original})
 
 

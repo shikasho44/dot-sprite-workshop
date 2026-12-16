@@ -5,3 +5,5 @@
 /.venv/
 /Local-Settings.cmd
 *.log
+/qa/out/
+/qa/node_modules/

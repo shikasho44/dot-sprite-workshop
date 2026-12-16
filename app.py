@@ -21,11 +21,49 @@ from runtime_paths import ROOT as HERE, PIXEL, UBA, TRANSLATION, choose_device
 MODELS = {'pixelart-50m': 32, 'ubanova-16': 16}
 COMPARE = 'compare'
 REFERENCE = 'reference'
+REPAIR_HINT = 'Diagnose.cmd を開き、診断のあとで R を選ぶと、足りないファイルだけを取得します。'
+# Folders in model-integrity.json, and where this install actually loads each from.
+MODEL_FOLDERS = {
+    'pixelart-50m/models/clip_text': PIXEL / 'models/clip_text',
+    'pixelart-50m': PIXEL,
+    'ubanova-16': UBA,
+    'translation': TRANSLATION,
+}
+MODEL_NEEDS = {
+    'pixelart-50m': ('pixelart-50m', 'pixelart-50m/models/clip_text'),
+    'ubanova-16': ('ubanova-16', 'pixelart-50m/models/clip_text'),
+    'translation': ('translation',),
+}
+MODEL_LABELS = {'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16', 'translation': '日英翻訳'}
 JAPANESE = re.compile(r'[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f々]')
 os.environ['HF_HUB_OFFLINE'] = '1'
 os.environ['TRANSFORMERS_OFFLINE'] = '1'
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(PIXEL), str(UBA)]
+
+
+def model_status():
+    """Report which base models are installed, by file presence and size (no hashing)."""
+    integrity = json.loads((HERE / 'model-integrity.json').read_text(encoding='utf-8'))
+    complete = dict.fromkeys(MODEL_FOLDERS, True)
+    for key, spec in integrity.items():
+        # Longest folder first, so clip_text files are not counted as pixelart-50m.
+        folder = next((name for name in MODEL_FOLDERS if key.startswith(name + '/')), None)
+        if folder is None:
+            continue
+        try:
+            ok = (MODEL_FOLDERS[folder] / key[len(folder) + 1:]).stat().st_size == spec['size']
+        except OSError:
+            ok = False
+        complete[folder] = complete[folder] and ok
+    return {name: all(complete[folder] for folder in needs) for name, needs in MODEL_NEEDS.items()}
+
+
+def require_models(names):
+    status = model_status()
+    missing = [MODEL_LABELS[name] for name in names if not status[name]]
+    if missing:
+        raise ValueError(f'{"・".join(missing)}のモデルがこのPCに見つかりません。{REPAIR_HINT}')
 
 
 class Generators:
@@ -40,9 +78,13 @@ class Generators:
             self.device = choose_device(torch)
         return self.device
 
-    def translate(self, prompt, torch):
+    def translate(self, prompt, torch, english=None):
+        if english:
+            # The user corrected the shown translation. Use it as-is.
+            return english, english, 0
         if not JAPANESE.search(prompt):
             return prompt, None, 0
+        require_models(['translation'])
         started = perf_counter()
         if self.translator is None:
             from transformers import MarianMTModel, MarianTokenizer
@@ -91,18 +133,20 @@ class Generators:
         engine = infer.SpriteGenerator(str(UBA / 'model.pt'), str(UBA / 'palette.npy'), device=self.device)
         return lambda prompt, seed: engine.generate(prompt, n=4, seed=seed)
 
-    def generate(self, key, prompt):
+    def generate(self, key, prompt, english=None):
+        require_models(list(MODELS) if key == COMPARE else [key])
         with self.lock:
             import torch
 
             self.use_device(torch)
-            prompt, translation, translation_seconds = self.translate(prompt, torch)
+            prompt, translation, translation_seconds = self.translate(prompt, torch, english)
             seed = secrets.randbits(31)
             if key == COMPARE:
                 result = {'model': COMPARE, 'batches': [self.generate_batch(name, prompt, seed, torch) for name in MODELS]}
             else:
                 result = self.generate_batch(key, prompt, seed, torch)
-            return {**result, 'translation': translation, 'translation_seconds': translation_seconds}
+            return {**result, 'translation': translation, 'translation_seconds': translation_seconds,
+                    'translation_edited': bool(english)}
 
     def generate_batch(self, key, prompt, seed, torch):
         load_start = perf_counter()
@@ -133,7 +177,7 @@ class Generators:
         return {'model': REFERENCE, 'size': 32, 'seed': secrets.randbits(31),
                 'original': encode_png(sprite(remove_background(load_input(raw)))), 'images': []}
 
-    def generate_from_image(self, prompt, raw):
+    def generate_from_image(self, prompt, raw, english=None):
         from reference import encode_png, load_input, redraw, remove_background, sprite
 
         image = remove_background(load_input(raw))
@@ -145,7 +189,7 @@ class Generators:
                 raise ValueError('AIでの描き直しにはCUDA対応のNVIDIA GPUが必要です。変換見本はCPUでも作れます。')
             # Short Japanese edit requests often omit the verb (e.g. 金色に).
             request = prompt + 'してください' if prompt.endswith('に') else prompt
-            instruction, translation, translation_seconds = self.translate(request, torch)
+            instruction, translation, translation_seconds = self.translate(request, torch, english)
             # The edit process owns the GPU until all four candidates are ready.
             self.loaded.clear()
             self.translator = None
@@ -154,10 +198,15 @@ class Generators:
             images, seconds = redraw(image, instruction, seed)
         return {'model': REFERENCE, 'size': 32, 'seed': seed, 'seconds': seconds,
                 'translation': translation, 'translation_seconds': translation_seconds,
-                'original': original, 'images': images}
+                'translation_edited': bool(english), 'original': original, 'images': images}
 
 
 ENGINE = Generators()
+WORKSHOP_CSP = "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'"
+# The bundled Studio uses inline style attributes, a <style> block in its guide, and blob: URLs
+# for video input. Scripts stay limited to this origin.
+STUDIO_CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+              "media-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'")
 PAGES = {
     '/': (HERE / 'index.html', 'text/html; charset=utf-8'),
     '/sheet.html': (HERE / 'sheet.html', 'text/html; charset=utf-8'),
@@ -172,6 +221,8 @@ PAGES = {
     '/project-panel.js': (HERE / 'project-panel.js', 'text/javascript; charset=utf-8'),
     '/studio-link.js': (HERE / 'studio-link.js', 'text/javascript; charset=utf-8'),
     '/studio-link.css': (HERE / 'studio-link.css', 'text/css; charset=utf-8'),
+    '/favicon.svg': (HERE / 'favicon.svg', 'image/svg+xml'),
+    '/favicon.ico': (HERE / 'favicon.svg', 'image/svg+xml'),
     **{f'/sample/{i}.png': (HERE / f'samples/chest_{i}.png', 'image/png') for i in range(1, 5)},
 }
 
@@ -180,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
     def allowed_host(self):
         return self.headers.get('Host') in {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'}
 
-    def send_data(self, status, data, mime, filename=None):
+    def send_data(self, status, data, mime, filename=None, csp=WORKSHOP_CSP):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(data)))
@@ -188,9 +239,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         if filename:
             self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
-        self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy', csp)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != 'HEAD':
+            self.wfile.write(data)
 
     def send_json(self, status, data):
         self.send_data(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
@@ -211,7 +263,8 @@ class Handler(BaseHTTPRequestHandler):
                 import torch
 
                 image_edit = torch.cuda.is_available()
-            self.send_json(200, {'image_edit': image_edit, 'studio_cli': studio_cli() is not None})
+            self.send_json(200, {'image_edit': image_edit, 'studio_cli': studio_cli() is not None,
+                                 'models': model_status(), 'repair_hint': REPAIR_HINT})
         elif self.path.startswith('/studio/'):
             from studio_mount import studio_asset
 
@@ -219,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             if asset is None:
                 self.send_error(404, 'Pixel Motion Studio browser asset not found')
             else:
-                self.send_data(200, *asset)
+                self.send_data(200, *asset, csp=STUDIO_CSP)
         elif self.path in PAGES:
             path, mime = PAGES[self.path]
             try:
@@ -230,6 +283,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_data(200, data, mime)
         else:
             self.send_error(404)
+
+    # Browsers and preview panes probe pages with HEAD. Same headers as GET, no body.
+    do_HEAD = do_GET
 
     def do_POST(self):
         if not self.allowed_host() or self.headers.get('Origin', f'http://{self.headers.get("Host")}') != f'http://{self.headers.get("Host")}':
@@ -257,6 +313,13 @@ class Handler(BaseHTTPRequestHandler):
             model, prompt = payload.get('model'), payload.get('prompt')
             if not preview_only and (not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 200):
                 raise ValueError()
+            english = payload.get('english')
+            if english is not None:
+                if (preview_only or not isinstance(english, str) or not 1 <= len(english.strip()) <= 200
+                        or JAPANESE.search(english)):
+                    self.send_json(400, {'error': '英訳は英語で1〜200文字にしてください。'})
+                    return
+                english = english.strip()
             if image_mode:
                 image = payload.get('image')
                 if not isinstance(image, str) or not image:
@@ -271,15 +334,16 @@ class Handler(BaseHTTPRequestHandler):
             if preview_only:
                 result = ENGINE.reference_preview(image)
             elif image_mode:
-                result = ENGINE.generate_from_image(prompt.strip(), image)
+                result = ENGINE.generate_from_image(prompt.strip(), image, english)
             else:
-                result = ENGINE.generate(model, prompt.strip())
+                result = ENGINE.generate(model, prompt.strip(), english)
         except ValueError as exc:
             self.send_json(422, {'error': str(exc)})
             return
         except Exception as exc:
             print(f'Generation failed: {exc}', file=sys.stderr, flush=True)
-            self.send_json(500, {'error': '生成に失敗しました。起動ウィンドウのログを確認してから、もう一度お試しください。'})
+            self.send_json(500, {'error': '生成に失敗しました。起動ウィンドウのログを確認してから、もう一度お試しください。'
+                                          '続くときは Diagnose.cmd でPythonとモデルの状態を確かめられます。'})
             return
         if 'project' in payload:
             try:
