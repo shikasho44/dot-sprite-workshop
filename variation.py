@@ -5,7 +5,7 @@ from binascii import Error as Base64Error
 from io import BytesIO
 
 
-START_TIME = {'near': 0.45, 'medium': 0.6, 'far': 0.75}
+START_TIME = {'near': 0.6, 'medium': 0.75, 'far': 0.88}
 
 
 def decode_candidate(encoded):
