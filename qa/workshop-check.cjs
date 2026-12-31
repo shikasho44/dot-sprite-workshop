@@ -18,7 +18,7 @@ const {OUT, MODEL_DIRS, PIXEL_PRESETS, DOT_SPRITES, pngFromPage, pixelSheet, png
 const WITH_MODELS = process.argv.includes('--models');
 
 async function checkWithoutModels(browser, base, report) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}, acceptDownloads: true});
+  const page = await browser.newPage({locale: 'ja-JP', viewport: {width: 1280, height: 900}, acceptDownloads: true});
   page.setDefaultTimeout(60000);
   const errors = [];
   watchConsole(page, errors);
@@ -234,7 +234,7 @@ async function checkWithoutModels(browser, base, report) {
 }
 
 async function checkWithModels(browser, base, report) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}, acceptDownloads: true});
+  const page = await browser.newPage({locale: 'ja-JP', viewport: {width: 1280, height: 900}, acceptDownloads: true});
   page.setDefaultTimeout(240000);
   const errors = [];
   watchConsole(page, errors);
@@ -300,7 +300,7 @@ async function checkWithModels(browser, base, report) {
 
 // Text models installed, translation missing: English still works, Japanese is explained.
 async function checkWithoutTranslation(browser, base, report) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}});
+  const page = await browser.newPage({locale: 'ja-JP', viewport: {width: 1280, height: 900}});
   page.setDefaultTimeout(60000);
   const capabilities = await (await page.request.get(base + '/capabilities')).json();
   assert.deepEqual(capabilities.models, {'pixelart-50m': true, 'ubanova-16': true, translation: false});

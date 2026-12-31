@@ -14,7 +14,12 @@ html, body { overflow-x: clip; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--font-body); }
 button, textarea, input { font: inherit; }
 button, label.model, a { -webkit-tap-highlight-color: transparent; }
-button, a { white-space: nowrap; }
+button, a, label, legend, summary { white-space: normal; overflow-wrap: anywhere; max-inline-size: 100%; }
+select, input { max-inline-size: 100%; }
+.masthead, .result-head, .save-bar label { flex-wrap: wrap; }
+.masthead > *, .project-controls > *, .motion-options > * { min-inline-size: 0; max-inline-size: 100%; }
+.language { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; font-size: .88rem; }
+.language select { padding-block: .35em; padding-inline: .5em; font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--rule); }
 button, a, textarea, input { outline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--accent); }
 .desk { max-width: 1240px; margin: 0 auto; padding: 52px clamp(16px, 5vw, 64px) 44px; }
@@ -154,7 +159,8 @@ figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
 .finish { margin: 6px 0 14px; padding: 10px 0 0; border-top: 1px solid var(--rule); }
 .finish legend { font-weight: 700; margin-bottom: 6px; }
 .finish-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.finish-grid label { display: grid; gap: 3px; font-size: .82rem; }
+.finish-grid label { display: grid; gap: 3px; font-size: .82rem; min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+.finish-grid label:has(#finish-cut, #finish-palette) { grid-column: 1 / -1; }
 .finish select, .save-bar select { width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); font: inherit; font-size: .85rem; }
 #finish-file-field { margin-top: 8px; }
 #finish-file { width: 100%; font-size: .8rem; }
@@ -191,7 +197,6 @@ figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
 #batch-actions button:disabled, .save-bar button:disabled, .tile-actions button:disabled,
 #project-history button:disabled, .batch-failure button:disabled { opacity: .6; cursor: default; }
 .tile-actions { min-width: 0; }
-.tile-actions button, .save-bar button, #project-history button { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 380px) {
   figcaption { flex-wrap: wrap; }
   .preview, .result-group .preview { min-height: 0; aspect-ratio: 1; }

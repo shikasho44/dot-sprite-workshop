@@ -2,15 +2,16 @@
 // Shared by the workshop page and the sheet converter (also published as a browser-only page).
 // Pixel functions work on {data, width, height} objects so they run without a DOM.
 const PixelTools = (() => {
+  const t = typeof module !== 'undefined' ? require('./i18n.js').t : globalThis.WorkshopI18n?.t || (() => '');
   const PRESETS = {
-    'pico-8': {label: 'PICO-8（16色）', colors: [
+    'pico-8': {get label() { return t('palette.pico'); }, colors: [
       '#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8',
       '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa']},
-    'sweetie-16': {label: 'Sweetie 16（16色）', colors: [
+    'sweetie-16': {get label() { return t('palette.sweetie'); }, colors: [
       '#1a1c2c', '#5d275d', '#b13e53', '#ef7d57', '#ffcd75', '#a7f070', '#38b764', '#257179',
       '#29366f', '#3b5dc9', '#41a6f6', '#73eff7', '#f4f4f4', '#94b0c2', '#566c86', '#333c57']},
-    gameboy: {label: 'ゲームボーイ風（緑4色）', colors: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f']},
-    mono: {label: '白黒（2色）', colors: ['#000000', '#ffffff']},
+    gameboy: {get label() { return t('palette.gameboy'); }, colors: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f']},
+    mono: {get label() { return t('palette.mono'); }, colors: ['#000000', '#ffffff']},
   };
   const MAX_PALETTE = 256;
 
@@ -50,8 +51,8 @@ const PixelTools = (() => {
       if (hex) colors.push(hexToRgb(hex[1]));
     }
     const unique = uniqueColors(colors);
-    if (unique.length < 2) throw new Error('配色ファイルから色を2色以上読み取れませんでした。');
-    if (unique.length > MAX_PALETTE) throw new Error(`配色は${MAX_PALETTE}色までにしてください。`);
+    if (unique.length < 2) throw new Error(t('palette.few'));
+    if (unique.length > MAX_PALETTE) throw new Error(t('palette.limit', {max: MAX_PALETTE}));
     return unique;
   }
 
@@ -62,8 +63,8 @@ const PixelTools = (() => {
       colors.push([data[p], data[p + 1], data[p + 2]]);
     }
     const unique = uniqueColors(colors);
-    if (unique.length < 2) throw new Error('配色の画像から色を2色以上読み取れませんでした。');
-    if (unique.length > MAX_PALETTE) throw new Error(`配色の画像は${MAX_PALETTE}色までにしてください。`);
+    if (unique.length < 2) throw new Error(t('palette.fewPixels'));
+    if (unique.length > MAX_PALETTE) throw new Error(t('palette.imageLimit', {max: MAX_PALETTE}));
     return unique;
   }
 
@@ -694,7 +695,7 @@ const PixelTools = (() => {
   }
 
   function toBlob(element) {
-    return new Promise((resolve, reject) => element.toBlob(blob => blob ? resolve(blob) : reject(new Error('PNGを作れませんでした。')), 'image/png'));
+    return new Promise((resolve, reject) => element.toBlob(blob => blob ? resolve(blob) : reject(new Error(t('save.pngError'))), 'image/png'));
   }
 
   // All images on one transparent sheet, each centered in a cell as large as the biggest one.
@@ -728,11 +729,11 @@ const PixelTools = (() => {
   }
 
   async function readPaletteFile(file) {
-    if (file.size > 1024 * 1024) throw new Error('配色ファイルは1 MBまでにしてください。');
+    if (file.size > 1024 * 1024) throw new Error(t('palette.size'));
     if (/\.png$/i.test(file.name) || file.type === 'image/png') {
       const bitmap = await createImageBitmap(file);
       try {
-        if (bitmap.width * bitmap.height > 65536) throw new Error('配色の画像は65,536画素までにしてください。');
+        if (bitmap.width * bitmap.height > 65536) throw new Error(t('palette.pixels'));
         const element = canvas(bitmap.width, bitmap.height);
         const context = element.getContext('2d', {willReadFrequently: true});
         context.drawImage(bitmap, 0, 0);

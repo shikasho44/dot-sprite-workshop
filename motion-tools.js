@@ -1,9 +1,16 @@
 'use strict';
 const MotionTools = (() => {
+  const t = typeof module !== 'undefined' ? require('./i18n.js').t : globalThis.WorkshopI18n?.t || (() => '');
   const pixels = typeof module !== 'undefined' ? require('./pixel-tools.js') : PixelTools;
   const EFFECTS = {
-    ripple: '揺らぎ', fire: '炎', wind: '風', float: 'ふわふわ浮く',
-    sparkle: 'きらめき', glow: '光る', breathe: '呼吸', shake: 'ふるえる',
+    get ripple() { return t('motion.ripple'); },
+    get fire() { return t('motion.fire'); },
+    get wind() { return t('motion.wind'); },
+    get float() { return t('motion.float'); },
+    get sparkle() { return t('motion.sparkle'); },
+    get glow() { return t('motion.glow'); },
+    get breathe() { return t('motion.breathe'); },
+    get shake() { return t('motion.shake'); },
   };
   const amplitudes = {weak: .65, normal: 1, strong: 1.5};
   const counts = [4, 6, 8, 10, 12, 16, 24];
@@ -133,9 +140,9 @@ const MotionTools = (() => {
 
   function makeFrames({data, width, height}, mask, {effect, frames = 10, strength = 'normal', seed = 1}) {
     if (!Object.hasOwn(EFFECTS, effect) || !Object.hasOwn(amplitudes, strength) || !counts.includes(frames)) {
-      throw new Error('動きの種類、強さ、コマ数を確認してください。');
+      throw new Error(t('motion.invalid'));
     }
-    if (mask.length !== width * height || !mask.includes(1)) throw new Error('動かす範囲を塗ってください。');
+    if (mask.length !== width * height || !mask.includes(1)) throw new Error(t('motion.select'));
     let top = height, bottom = -1;
     const opaque = [];
     for (let i = 0; i < mask.length; i++) {
@@ -145,7 +152,7 @@ const MotionTools = (() => {
       bottom = Math.max(bottom, y);
       if (data[i * 4 + 3]) opaque.push(i);
     }
-    if (!opaque.length) throw new Error('動かす絵の上にも範囲を塗ってください。');
+    if (!opaque.length) throw new Error(t('motion.subject'));
     const base = Math.floor(opaque.at(-1) / width), span = base - Math.floor(opaque[0] / width) + 1;
     const amplitude = amplitudes[strength];
     const lights = effect === 'sparkle' ? stars(opaque, seed, amplitude, frames) : [];
@@ -213,7 +220,7 @@ const MotionTools = (() => {
       }
     }
     if (result.every(frame => frame.data.every((byte, i) => byte === result[0].data[i]))) {
-      throw new Error('この範囲では動きが出ません。色や輪郭を含めて範囲を広げてください。');
+      throw new Error(t('motion.expand'));
     }
     return result;
   }

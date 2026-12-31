@@ -3,77 +3,78 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ドット絵工房</title>
-  <meta name="description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。">
+  <title data-i18n="common.name">ドット絵工房</title>
+  <meta name="description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。" data-i18n-attr="content:web.description">
   <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ドット絵工房">
-  <meta property="og:description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。">
+  <meta property="og:title" content="ドット絵工房" data-i18n-attr="content:common.name">
+  <meta property="og:description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。" data-i18n-attr="content:web.description">
   <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/">
   <meta property="og:image" content="./og.png">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./web.css">
+  <script src="./i18n.js" defer></script>
   <script src="./pixel-tools.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#workbench">作業に移動</a>
+  <a class="skip" href="#workbench" data-i18n="web.skip">作業に移動</a>
   <main class="desk web">
-    <nav class="web-nav" aria-label="ドット絵工房">
+    <nav class="web-nav" aria-label="ドット絵工房" data-i18n-attr="aria-label:common.name">
       <img src="./favicon.svg" width="32" height="32" alt="">
-      <a href="./index.html" aria-current="page">入口</a>
-      <a href="./image.html">画像1枚</a>
-      <a href="./sheet.html">素材シート</a>
-      <a href="./motion.html">動かす</a>
+      <a href="./index.html" aria-current="page" data-i18n="web.home">入口</a>
+      <a href="./image.html" data-i18n="web.single">画像1枚</a>
+      <a href="./sheet.html" data-i18n="sheet.source">素材シート</a>
+      <a href="./motion.html" data-i18n="web.animate">動かす</a>
     </nav>
     <header class="web-title">
-      <h1>ドット絵工房</h1>
-      <p>画像はブラウザの中だけで処理し、外部に送りません。</p>
+      <h1 data-i18n="common.name">ドット絵工房</h1>
+      <p data-i18n="web.privacy">画像はブラウザの中だけで処理し、外部に送りません。</p>
     </header>
     <div class="tools" id="workbench">
       <a href="./image.html" class="entry single">
-        <h2>画像1枚をドット絵に</h2>
-        <p>大きさや色数を見比べて、PNGで保存します。</p>
+        <h2 data-i18n="web.image">画像1枚をドット絵に</h2>
+        <p data-i18n="web.imageIntro">大きさや色数を見比べて、PNGで保存します。</p>
         <div class="pair">
-          <figure><img class="smooth" src="./samples/penguin.png" width="264" height="264" alt="手をふるペンギンのイラスト"><figcaption>元の絵</figcaption></figure>
-          <figure><img src="./samples/penguin-48.png" width="48" height="48" alt="48pxのドット絵になったペンギン"><figcaption>48 px のドット絵</figcaption></figure>
+          <figure><img class="smooth" src="./samples/penguin.png" width="264" height="264" alt="手をふるペンギンのイラスト" data-i18n-attr="alt:web.penguin"><figcaption data-i18n="common.original">元の絵</figcaption></figure>
+          <figure><img src="./samples/penguin-48.png" width="48" height="48" alt="48pxのドット絵になったペンギン" data-i18n-attr="alt:web.pixelPenguin"><figcaption data-i18n="web.pixels">48 px のドット絵</figcaption></figure>
         </div>
       </a>
       <a href="./sheet.html" class="entry batch">
-        <h2>素材シートをまとめて変換</h2>
-        <p>行と列で切り分け、配色をそろえてZIPにまとめます。</p>
+        <h2 data-i18n="web.sheet">素材シートをまとめて変換</h2>
+        <p data-i18n="web.sheetIntro">行と列で切り分け、配色をそろえてZIPにまとめます。</p>
         <div class="pair">
-          <figure><img class="smooth" src="./samples/sheet-before.png" width="264" height="176" alt="6つの素材が並んだシート"><figcaption>1枚のシート</figcaption></figure>
-          <figure><img src="./samples/sheet-after.png" width="96" height="64" alt="背景を抜き、色をそろえた6つのドット絵"><figcaption>切り分けて色をそろえる</figcaption></figure>
+          <figure><img class="smooth" src="./samples/sheet-before.png" width="264" height="176" alt="6つの素材が並んだシート" data-i18n-attr="alt:web.six"><figcaption data-i18n="web.before">1枚のシート</figcaption></figure>
+          <figure><img src="./samples/sheet-after.png" width="96" height="64" alt="背景を抜き、色をそろえた6つのドット絵" data-i18n-attr="alt:web.sixAfter"><figcaption data-i18n="web.after">切り分けて色をそろえる</figcaption></figure>
         </div>
       </a>
       <a href="./motion.html" class="entry animate">
-        <h2>ドット絵を動かす</h2>
-        <p>動かしたい所を選ぶと、炎や光をつけられます。GIFでも保存できます。</p>
+        <h2 data-i18n="web.motion">ドット絵を動かす</h2>
+        <p data-i18n="web.motionIntro">動かしたい所を選ぶと、炎や光をつけられます。GIFでも保存できます。</p>
         <div class="pair">
-          <figure><img src="./samples/campfire.png" width="32" height="32" alt="焚き火のドット絵"><figcaption>元の絵</figcaption></figure>
-          <figure><picture><source srcset="./samples/campfire.png" media="(prefers-reduced-motion: reduce)"><img src="./samples/campfire-moving.png" width="32" height="32" alt="火がゆらめく焚き火"></picture><figcaption>炎をゆらす</figcaption></figure>
+          <figure><img src="./samples/campfire.png" width="32" height="32" alt="焚き火のドット絵" data-i18n-attr="alt:web.fire"><figcaption data-i18n="common.original">元の絵</figcaption></figure>
+          <figure><picture><source srcset="./samples/campfire.png" media="(prefers-reduced-motion: reduce)"><img src="./samples/campfire-moving.png" width="32" height="32" alt="火がゆらめく焚き火" data-i18n-attr="alt:web.flames"></picture><figcaption data-i18n="web.flicker">炎をゆらす</figcaption></figure>
         </div>
       </a>
     </div>
     <div class="guide">
       <section>
-        <h2>使い方</h2>
+        <h2 data-i18n="web.guide">使い方</h2>
         <ol>
-          <li>上の3つから道具を選び、画像を開きます。</li>
-          <li>大きさや色、動かす範囲を調整します。</li>
-          <li>仕上がりを確かめて保存します。</li>
+          <li data-i18n="web.open">上の3つから道具を選び、画像を開きます。</li>
+          <li data-i18n="web.adjust">大きさや色、動かす範囲を調整します。</li>
+          <li data-i18n="web.save">仕上がりを確かめて保存します。</li>
         </ol>
       </section>
       <section>
-        <h2>文章からドット絵を作る</h2>
-        <p>Windows版では「金色の鍵」などの文章から、4つの候補を作れます。</p>
-        <p>必要な空き容量はCPU版で5 GB以上、NVIDIA版で10 GB以上が目安です。</p>
-        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest">Windows版を入手</a>
+        <h2 data-i18n="web.text">文章からドット絵を作る</h2>
+        <p data-i18n="web.desktop">Windows版では「金色の鍵」などの文章から、4つの候補を作れます。</p>
+        <p data-i18n="web.space">必要な空き容量はCPU版で5 GB以上、NVIDIA版で10 GB以上が目安です。</p>
+        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest" data-i18n="web.download">Windows版を入手</a>
       </section>
     </div>
     <footer>
-      <p>商用にも使えます。元の素材の権利と<a href="https://github.com/shikasho44/dot-sprite-workshop/blob/main/NOTICE.md">利用条件・出典</a>をご確認ください。</p>
+      <p data-i18n="web.rights">商用にも使えます。元の素材の権利と<a href="https://github.com/shikasho44/dot-sprite-workshop/blob/main/NOTICE.md" data-i18n="web.terms">利用条件・出典</a>をご確認ください。</p>
       <a href="https://fourthplace43.com/tools/pixel-motion-studio/">Pixel Motion Studio</a>
     </footer>
   </main>

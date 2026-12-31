@@ -1,9 +1,12 @@
 """Serve the installed, browser-only Pixel Motion Studio build on this PC."""
 
+from html import escape
+import json
 import mimetypes
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
+from localization import NAMES
 from runtime_paths import ROOT, WORKSPACE
 
 
@@ -45,6 +48,7 @@ def studio_asset(request):
         page = page.replace(
             '</head>',
             '<link rel="stylesheet" href="/studio-link.css">'
+            f'<script src="/i18n.js" data-studio data-languages="{escape(json.dumps(NAMES))}" defer></script>'
             '<script src="/handoff.js" defer></script><script src="/project-api.js" defer></script>'
             '<script src="/studio-link.js" defer></script></head>',
             1,

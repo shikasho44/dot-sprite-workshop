@@ -9,13 +9,13 @@ if exist "%SPRITE_PYTHON%" (
   "%SPRITE_PYTHON%" -c "import sys" >nul 2>nul
   if not errorlevel 1 goto use_python
 )
-echo The configured Python could not start. Checking the standard environment.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\setup\messages.ps1; Write-Host (Get-WorkshopText 'pythonConfigured')"
 :try_venv
 set "SPRITE_PYTHON=%SPRITE_VENV%\Scripts\python.exe"
 if exist "%SPRITE_PYTHON%" (
   "%SPRITE_PYTHON%" -c "import sys" >nul 2>nul
   if not errorlevel 1 goto use_python
-  echo The workshop Python environment could not start. Checking installed Python.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\setup\messages.ps1; Write-Host (Get-WorkshopText 'pythonVenv')"
 )
 set "SPRITE_PYTHON=%LOCALAPPDATA%\DotSpriteWorkshop\python-3.12.10\tools\python.exe"
 if exist "%SPRITE_PYTHON%" (

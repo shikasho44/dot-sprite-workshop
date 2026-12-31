@@ -12,6 +12,7 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
+from console_messages import message
 from runtime_paths import DATA, ROOT
 
 
@@ -80,12 +81,12 @@ def fetch_models(groups, locations=None):
         with FileLock(str(DOWNLOADS / 'repair.lock'), timeout=0):
             for repo, revision, folder, name, dest, staging, spec, status in model_inventory(groups, locations):
                 if status == 'ok':
-                    print(f'[正常・据え置き] {folder}/{name}', flush=True)
+                    print(message('unchanged', folder, name), flush=True)
                     continue
                 repair_file(repo, revision, name, dest, staging, spec, hf_hub_download)
                 repaired += 1
     except Timeout as exc:
-        raise RuntimeError('別のセットアップまたは修復が進行中です。終了後にもう一度実行してください。') from exc
+        raise RuntimeError(message('busy')) from exc
     return repaired
 
 
@@ -93,14 +94,14 @@ def repair_file(repo, revision, name, dest, staging, spec, download):
     cached = staging / name
     cache_state = inspect_file(cached, spec)
     if cache_state == 'ok':
-        print(f'[キャッシュから復元] {repo} / {name}', flush=True)
+        print(message('cache', repo, name), flush=True)
         got = cached
     else:
-        print(f'[取得] {repo} / {name}', flush=True)
+        print(message('get', repo, name), flush=True)
         got = Path(download(repo_id=repo, revision=revision, filename=name, local_dir=staging,
                             force_download=cache_state == 'damaged', token=False))
         if inspect_file(got, spec) != 'ok':
-            raise RuntimeError(f'取得したファイルを照合できませんでした: {name}')
+            raise RuntimeError(message('mismatch', name))
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Atomically swap in verified bytes. Keep the cache if the destination is locked.
     try:
@@ -123,18 +124,18 @@ def install_comfy():
         with TemporaryDirectory(dir=DOWNLOADS, prefix='comfy-') as temp:
             root = Path(temp)
             archive = root / 'comfy.zip'
-            print('[取得] ComfyUI 推論ライブラリ', flush=True)
+            print(message('library'), flush=True)
             url = f'https://codeload.github.com/Comfy-Org/ComfyUI/zip/{COMFY_REV}'
             with urlopen(url, timeout=90) as response, archive.open('wb') as stream:
                 shutil.copyfileobj(response, stream)
             with ZipFile(archive) as source:
                 for name in source.namelist():
                     if not (root / name).resolve().is_relative_to(root):
-                        raise RuntimeError('ComfyUIのアーカイブ形式を確認できません。')
+                        raise RuntimeError(message('archive'))
                 source.extractall(root)
             unpacked = root / f'ComfyUI-{COMFY_REV}'
             if not (unpacked / 'comfy/sd.py').is_file():
-                raise RuntimeError('ComfyUIのダウンロードが不完全です。')
+                raise RuntimeError(message('partial'))
             shutil.move(unpacked, installed)
     constraint = DATA / 'image-edit-constraints.txt'
     constraint.write_text('torch==2.13.0\ntransformers==5.14.1\n', encoding='utf-8')
@@ -151,7 +152,7 @@ def main():
         import torch
 
         if not torch.cuda.is_available():
-            raise RuntimeError('NVIDIA版の Setup.cmd を実行し、CUDA対応GPUを確認してください。')
+            raise RuntimeError(message('gpu'))
         install_comfy()
         fetch_models(EDIT)
     else:
@@ -165,5 +166,5 @@ if __name__ == '__main__':
     try:
         main()
     except (OSError, RuntimeError, HfHubHTTPError, subprocess.CalledProcessError) as error:
-        print(f'セットアップ失敗: {error}', file=sys.stderr)
+        print(message('setup', error), file=sys.stderr)
         raise SystemExit(1) from None

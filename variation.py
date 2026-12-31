@@ -1,5 +1,7 @@
 """Start the pixelart-50m flow partway from a saved candidate."""
 
+from localization import MessageError
+
 import base64
 from binascii import Error as Base64Error
 from io import BytesIO
@@ -11,17 +13,17 @@ START_TIME = {'near': 0.6, 'medium': 0.75, 'far': 0.88}
 def decode_candidate(encoded):
     from PIL import Image
 
-    invalid = '元の候補には透過情報のあるPNGを選んでください。'
+    invalid = 'error.candidate'
     try:
         raw = base64.b64decode(encoded.encode('ascii'), validate=True)
         with Image.open(BytesIO(raw), formats=['PNG']) as image:
             if image.size != (32, 32):
-                raise ValueError('似た別案は 32×32 の候補から作れます。')
+                raise MessageError('error.variationSize')
             if image.mode != 'RGBA' or image.is_animated:
-                raise ValueError(invalid)
+                raise MessageError(invalid)
             return image.copy()
     except (Base64Error, UnicodeError, OSError, SyntaxError, Image.DecompressionBombError) as exc:
-        raise ValueError(invalid) from exc
+        raise MessageError(invalid) from exc
 
 
 def candidate_pixels(image):

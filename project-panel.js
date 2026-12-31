@@ -14,7 +14,8 @@ function activeProject() {
 async function loadProjects(preferred) {
   const projects = await projectAPI.request('/projects');
   const wanted = preferred || projectAPI.remembered();
-  projectSelect.replaceChildren(...projects.map(project => new Option(project.name, project.id)));
+  projectSelect.replaceChildren(...projects.map(project => new Option(
+    project.id === 1 ? t('history.default') : project.name, project.id)));
   projectSelect.value = String(projects.some(project => project.id === wanted) ? wanted : projects[0].id);
   projectAPI.remember(activeProject());
 }
@@ -33,30 +34,45 @@ function entryButton(name, handler) {
   return button;
 }
 
+function historyLabel(entry) {
+  const title = entry.title;
+  if (!title) return entry.label;
+  if (title.kind === 'studio') return t('history.studio', title);
+  if (title.kind === 'motion') return t('history.motion', title);
+  if (title.kind === 'candidate') return t('history.candidate', title);
+  if (title.kind !== 'generation') return entry.label;
+  let name = title.prompt || t('history.preview');
+  const model = title.model === 'compare' ? t('history.compare') : modelName(title.model);
+  if (title.model !== 'reference') name = t('history.model', {name, model});
+  if (title.edited) name = t('history.edited', {name});
+  if (title.variation) name = t('history.variation', {name});
+  return title.batch ? t('history.batch', {name}) : name;
+}
+
 function renderHistoryItem(entry) {
   const item = document.createElement('li');
   const title = document.createElement('strong');
-  title.textContent = entry.label;
+  title.textContent = entry.label = historyLabel(entry);
   const time = document.createElement('time');
   time.dateTime = entry.created;
-  time.textContent = new Date(entry.created).toLocaleString('ja-JP');
+  time.textContent = WorkshopI18n.date(new Date(entry.created));
   const actions = document.createElement('span');
   if (entry.kind === 'studio') {
-    actions.append(entryButton('Studioで開き直す', () => projectAPI.openStudio(entry.id)));
-    if (entry.has_motion) actions.append(entryButton('動かす範囲を開く', async () => {
+    actions.append(entryButton(t('project.reopenStudio'), () => projectAPI.openStudio(entry.id)));
+    if (entry.has_motion) actions.append(entryButton(t('project.selection'), async () => {
       const stored = await projectAPI.entry(entry.id);
       if (stored.project !== activeProject() || submit.disabled) return;
       await restoreMotion(stored.data.motion);
     }));
   } else {
-    actions.append(entryButton('候補を開き直す', async () => {
+    actions.append(entryButton(t('project.reopen'), async () => {
       const stored = await projectAPI.entry(entry.id);
       if (stored.project !== activeProject() || submit.disabled) return;
       restoreGeneration(stored.data, stored.id);
-      projectStatus.textContent = '保存した候補を開きました。再生成せずそのまま使えます。';
+      projectStatus.textContent = t('project.opened');
       document.querySelector('#results-title').focus();
     }));
-    if (entry.model && entry.model !== 'reference') actions.append(entryButton('同じ指示でもう一度', async () => {
+    if (entry.model && entry.model !== 'reference') actions.append(entryButton(t('project.repeat'), async () => {
       const stored = await projectAPI.entry(entry.id);
       if (stored.project !== activeProject() || submit.disabled) return;
       document.querySelector('#results-title').focus();
@@ -64,18 +80,18 @@ function renderHistoryItem(entry) {
     }));
   }
   const path = '/projects/entries/' + entry.id;
-  actions.append(entryButton('名前を変更', async () => {
-    const label = window.prompt('履歴の名前を1〜120文字で入力してください。', entry.label);
+  actions.append(entryButton(t('project.rename'), async () => {
+    const label = window.prompt(t('error.rename'), entry.label);
     if (label === null) return;
     await projectAPI.request(path + '/rename', {label});
     title.textContent = entry.label = label.trim();
-    projectStatus.textContent = '履歴の名前を変更しました。';
-  }), entryButton('削除', async () => {
-    if (!window.confirm(`「${entry.label}」を履歴から削除しますか？`)) return;
+    projectStatus.textContent = t('project.renamed');
+  }), entryButton(t('project.delete'), async () => {
+    if (!window.confirm(t('project.confirm', {label: entry.label}))) return;
     await projectAPI.request(path + '/delete', {});
     const next = item.nextElementSibling || item.previousElementSibling;
     item.remove();
-    projectStatus.textContent = '履歴から削除しました。';
+    projectStatus.textContent = t('project.deleted');
     (next?.querySelector('button') || document.querySelector('#projects summary')).focus();
   }));
   const description = document.createElement('span');
@@ -97,7 +113,7 @@ async function refreshHistory(append = false) {
   historyCursor = data.before;
   projectList.append(...data.entries.map(renderHistoryItem));
   projectMore.hidden = !data.before;
-  projectStatus.textContent = projectList.childElementCount ? '' : '保存した候補やStudioの連番がここに表示されます。';
+  projectStatus.textContent = projectList.childElementCount ? '' : t('project.empty');
 }
 
 async function showHistory(append = false) {
@@ -105,7 +121,7 @@ async function showHistory(append = false) {
   catch (error) { projectStatus.textContent = error.message; }
 }
 
-const projectReady = loadProjects().then(() => showHistory()).catch(error => {
+const projectReady = WorkshopI18n.ready.then(() => loadProjects()).then(() => showHistory()).catch(error => {
   projectStatus.textContent = error.message;
 });
 

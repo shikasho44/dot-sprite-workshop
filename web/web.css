@@ -11,6 +11,8 @@
 .web a:hover { color: var(--accent-hover); }
 .web-nav { display: flex; align-items: center; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
 .web-nav img { margin-right: 14px; }
+.web-nav { flex-wrap: wrap; }
+.web-nav a[hreflang] { margin-inline-start: auto; text-decoration: underline; }
 .web-nav a {
   padding: 10px clamp(12px, 2vw, 24px);
   font-weight: 700;

@@ -3,6 +3,9 @@
 import argparse
 from base64 import b64encode
 from html.parser import HTMLParser
+from html import escape
+import json
+import sys
 from pathlib import Path
 import posixpath
 import re
@@ -11,9 +14,13 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from console_messages import message
+from localization import CATALOGS, NAMES, render
+
 WEB = ROOT / 'web'
 OUT = ROOT / 'dist-web'
-SHARED = ('style.css', 'sheet.html', 'sheet.js', 'sheet.css', 'pixel-tools.js',
+SHARED = ('style.css', 'i18n.js', 'sheet.html', 'sheet.js', 'sheet.css', 'pixel-tools.js',
           'motion-tools.js', 'motion.js', 'handoff.js', 'favicon.svg')
 
 
@@ -61,7 +68,7 @@ def web_sheet(sheet, home):
     header = home[start:home.index('</header>', start) + len('</header>')]
     header = header.replace(' aria-current="page"', '').replace(
         'href="./sheet.html"', 'href="./sheet.html" aria-current="page"')
-    header = header.replace('<h1>ドット絵工房</h1>', '<h1>素材シートをまとめて変換</h1>')
+    header = header.replace('data-i18n="common.name">', 'data-i18n="web.sheet">')
     sheet = sheet.replace('<main class="desk">', '<main class="desk web">')
     sheet = sheet.replace('</head>', '  <link rel="stylesheet" href="./web.css">\n</head>')
     return sheet[:sheet.index('<header class="masthead">')] + header + sheet[sheet.index('</header>') + 9:]
@@ -75,15 +82,46 @@ def motion_page(page, workshop):
     return before + panel + rest.split('<!-- /MOTION-PANEL -->')[1]
 
 
+BASE = 'https://fourthplace43.com/tools/dot-sprite-workshop/'
+
+
+def public_page(source, name, lang):
+    def folder(code):
+        return '' if code == 'ja' else code + '/'
+
+    parent = '../' if folder(lang) else './'
+    slug = '' if name == 'index.html' else name
+    page = render(source, lang)
+    page = page.replace(BASE + slug + '"', BASE + folder(lang) + slug + '"')
+    page = re.sub(r'((?:src|srcset|href|content)=")\./(?![\w-]+\.html)',
+                  lambda m: m[1] + parent, page)
+    links = []
+    switches = []
+    for code, native in NAMES.items():
+        links.append(f'<link rel="alternate" hreflang="{code}" href="{BASE}{folder(code)}{slug}">')
+        if code != lang:
+            switches.append(f'<a href="{parent}{folder(code)}{name}" lang="{code}" hreflang="{code}">'
+                            f'{escape(native)}</a>')
+    links.append(f'<link rel="alternate" hreflang="x-default" href="{BASE}en/{slug}">')
+    page = page.replace('</nav>', '  ' + ' '.join(switches) + '\n    </nav>', 1)
+    page = page.replace('</head>', '  ' + '\n  '.join(links) + '\n</head>')
+    names = escape(json.dumps(NAMES, ensure_ascii=False))
+    return page.replace('i18n.js" defer', f'i18n.js" data-web data-languages="{names}" defer')
+
+
 def build(allowed):
     sources = {name: ROOT / name for name in SHARED}
+    for lang in CATALOGS:
+        sources[f'locales/{lang}.json'] = ROOT / 'locales' / f'{lang}.json'
     for path in WEB.rglob('*'):
         if path.is_file() and path.suffix in {'.html', '.js', '.css'}:
             name = path.relative_to(WEB).as_posix()
             if name in sources:
-                raise ValueError(f'共通ファイルと名前が重なっています。{name}')
+                raise ValueError(message('duplicate', name))
             sources[name] = path
     sources['og.png'] = WEB / 'og.png' if (WEB / 'og.png').is_file() else ROOT / 'og.png'
+    if not sources['og.png'].is_file():
+        sources['og.png'] = ROOT / 'samples/penguin.png'
     text = {name: path.read_text(encoding='utf-8') for name, path in sources.items()
             if path.is_file() and path.suffix in {'.html', '.js', '.css'}}
     if 'sheet.html' in text and 'index.html' in text:
@@ -93,41 +131,44 @@ def build(allowed):
     needed = set(sources) | {'index.html', 'image.html', 'motion.html'}
     for name, content in text.items():
         needed.update(references(name, content))
+    needed.discard('locales/offline.js')  # Generated from the final sample set.
     for name in needed:
         if re.fullmatch(r'samples/[A-Za-z0-9_-]+\.png', name):
             sources[name] = ROOT / name
     missing = {name for name in needed if name not in sources or not sources[name].is_file()}
     if missing - allowed:
-        raise ValueError('ファイルが足りません。' + '、'.join(sorted(missing - allowed)))
+        raise ValueError(message('missingFiles', ', '.join(sorted(missing - allowed))))
     if missing:
-        print('確認用に省略します。' + '、'.join(sorted(missing)))
-    # file:// images taint canvases in some browsers. Embed only the small bundled examples.
-    for sample in sorted(needed - missing):
-        if sample.startswith('samples/'):
-            data = b64encode(sources[sample].read_bytes()).decode('ascii')
-            for name in text:
-                if name.endswith('.html'):
-                    text[name] = text[name].replace(f'src="./{sample}"', f'src="data:image/png;base64,{data}"')
-
+        print(message('skipFiles', ', '.join(sorted(missing))))
     if OUT.resolve() != OUT:
-        raise ValueError('dist-web のリンク先には書き込めません。')
+        raise ValueError(message('link'))
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir()
     for name in sorted(needed - missing):
         target = OUT / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        if name in text:
+        if name.endswith('.html'):
+            for lang in CATALOGS:
+                dest = target if lang == 'ja' else OUT / lang / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_text(public_page(text[name], name, lang), encoding='utf-8', newline='\n')
+        elif name in text:
             target.write_text(text[name], encoding='utf-8', newline='\n')
         else:
             shutil.copyfile(sources[name], target)
-    print(f'{OUT.name}/ に {len(needed - missing)} ファイルを作りました。')
+    # Keep file:// support separate so HTTP pages share the original images and JSON.
+    samples = {sources[name].name: 'data:image/png;base64,' + b64encode(sources[name].read_bytes()).decode()
+               for name in sorted(needed - missing) if name.startswith('samples/')}
+    offline = json.dumps({'catalogs': CATALOGS, 'samples': samples}, ensure_ascii=False)
+    (OUT / 'locales/offline.js').write_text(f"'use strict';\nglobalThis.workshopOffline = {offline};\n", encoding='utf-8')
+    print(message('built', OUT.name, sum(p.is_file() for p in OUT.rglob('*'))))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--allow-missing', action='append', default=[], metavar='FILE',
-                        help='確認用に欠けていてもよいファイル名。複数ある場合は繰り返して指定します。')
+                        help=message('preview'))
     args = parser.parse_args()
     try:
         build(set(args.allow_missing))

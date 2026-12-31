@@ -4,15 +4,15 @@ cd /d "%~dp0" || exit /b 1
 if exist "Local-Settings.cmd" call "Local-Settings.cmd"
 if not defined SPRITE_VENV set "SPRITE_VENV=%LOCALAPPDATA%\DotSpriteWorkshop\venv-v1"
 if not exist "%SPRITE_VENV%\Scripts\python.exe" (
-  echo Run Setup.cmd in NVIDIA mode first.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\setup\messages.ps1; Write-Host (Get-WorkshopText 'nvidiaFirst')"
   pause
   exit /b 1
 )
 "%SPRITE_VENV%\Scripts\python.exe" -X utf8 setup_models.py --image-edit
 if errorlevel 1 (
-  echo Image editing setup stopped. Run Diagnose.cmd for details.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\setup\messages.ps1; Write-Host (Get-WorkshopText 'editStopped')"
   pause
   exit /b 1
 )
-echo Image editing setup complete. Restart Dot Sprite Workshop to use it.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ". .\setup\messages.ps1; Write-Host (Get-WorkshopText 'editReady')"
 pause

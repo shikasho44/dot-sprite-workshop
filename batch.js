@@ -12,12 +12,12 @@ const batchMode = (() => {
 
   function readTopics() {
     const titles = [...new Set(topics.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
-    if (!titles.length || titles.length > 30) throw new Error('題材は1〜30件にしてください。');
+    if (!titles.length || titles.length > 30) throw new Error(t('batch.range'));
     const suffix = common.value.trim();
     return titles.map((title, index) => {
       const prompt = suffix ? `${title} ${suffix}` : title;
       if ([...prompt].length > 200) {
-        throw new Error(`${index + 1}件目の題材が長すぎます。共通の言葉と区切りの空白を含めて200文字までです。`);
+        throw new Error(t('batch.long', {index: index + 1}));
       }
       return {title, prompt, index};
     });
@@ -31,14 +31,14 @@ const batchMode = (() => {
   function updateSelection() {
     if (controls.hidden) return;
     const selected = shownTiles().length;
-    count.textContent = `${selected}案を選択中`;
+    count.textContent = t('batch.selected', {count: selected});
     clear.disabled = saveZip.disabled = saveSheet.disabled = !selected;
     first.disabled = !results.querySelector('.tile');
   }
 
   function setVisible(visible) {
     controls.hidden = !visible;
-    saveZip.textContent = visible ? '選んだものをZIPで保存' : '全部をZIPで保存';
+    saveZip.textContent = visible ? t('batch.zip') : t('save.zip');
     saveSheet.disabled = saveZip.disabled = false;
     updateSelection();
   }
@@ -64,7 +64,7 @@ const batchMode = (() => {
       const label = document.createElement('label');
       const box = document.createElement('input');
       box.type = 'checkbox';
-      box.setAttribute('aria-label', `${item.title}の候補 ${index + 1} を選ぶ`);
+      box.setAttribute('aria-label', t('batch.choose', {title: item.title, index: index + 1}));
       const preview = node.querySelector('.preview');
       preview.replaceWith(label);
       label.className = 'batch-choice preview';
@@ -81,7 +81,7 @@ const batchMode = (() => {
     retry.type = 'button';
     retry.disabled = true;
     retry.dataset.generates = '';
-    retry.textContent = 'もう一度';
+    retry.textContent = t('batch.retry');
     retry.addEventListener('click', () => run(view, [item]));
     const group = resultGroup(item.title, reason, [retry]);
     group.classList.add('batch-failure');
@@ -105,7 +105,7 @@ const batchMode = (() => {
       await projectReady;
       view.project ??= activeProject();
       for (const item of items) {
-        status.textContent = `${view.total}件中 ${item.index + 1}件目：${item.title}`;
+        status.textContent = t('batch.progress', {total: view.total, index: item.index + 1, title: item.title});
         let group, data;
         try {
           data = await projectAPI.request('/generate', {
@@ -113,7 +113,7 @@ const batchMode = (() => {
           });
         } catch (error) {
           offline = error instanceof TypeError;
-          group = failureGroup(view, item, offline ? disconnected : error.message);
+          group = failureGroup(view, item, offline ? t('app.disconnected') : error.message);
         }
         if (data) {
           if (data.history_error) warning = data.history_error;
@@ -130,10 +130,10 @@ const batchMode = (() => {
       const failed = view.groups.filter(group => group.classList.contains('batch-failure')).length;
       const completed = view.groups.length - failed;
       view.error = offline || failed > 0;
-      if (offline) view.summary = disconnected;
-      else if (stopping) view.summary = `停止しました。${view.total}件中${completed}件を作りました。`;
-      else if (failed) view.summary = `${completed}件を作りました。${failed}件は作れませんでした。`;
-      else view.summary = `${view.total}件中${completed}件を作りました。`;
+      if (offline) view.summary = t('app.disconnected');
+      else if (stopping) view.summary = t('batch.stopped', {total: view.total, completed});
+      else if (failed) view.summary = t('batch.failure', {completed, failed});
+      else view.summary = t('batch.done', {total: view.total, completed});
       status.textContent = view.summary;
       status.classList.toggle('error', view.error);
       stop.hidden = true;
@@ -161,7 +161,7 @@ const batchMode = (() => {
 
   stop.addEventListener('click', () => {
     stop.disabled = stopping = true;
-    status.textContent = '今の題材が終わったら止めます。';
+    status.textContent = t('batch.stopping');
   });
   first.addEventListener('click', () => {
     for (const box of results.querySelectorAll('.tile:first-child input')) box.checked = true;

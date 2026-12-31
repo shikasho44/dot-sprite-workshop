@@ -1,5 +1,7 @@
 """Local stdio MCP adapter for the running workshop."""
 
+from localization import MessageError
+
 import json
 import os
 from typing import Literal
@@ -28,7 +30,7 @@ def workshop_request(endpoint, payload):
     except HTTPError as exc:
         raise ValueError(json.load(exc).get('error', f'HTTP {exc.code}')) from None
     except URLError:
-        raise ValueError('ドット絵工房をPCで起動してからやり直してください。') from None
+        raise MessageError('error.mcp') from None
 
 
 def sprite_results(result, images):
