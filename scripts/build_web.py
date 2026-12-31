@@ -92,6 +92,8 @@ def public_page(source, name, lang):
     parent = '../' if folder(lang) else './'
     slug = '' if name == 'index.html' else name
     page = render(source, lang)
+    # Sites that show a preview card need a full address.
+    page = page.replace('content="./og.png"', f'content="{BASE}og.png"')
     page = page.replace(BASE + slug + '"', BASE + folder(lang) + slug + '"')
     page = re.sub(r'((?:src|srcset|href|content)=")\./(?![\w-]+\.html)',
                   lambda m: m[1] + parent, page)
@@ -119,9 +121,7 @@ def build(allowed):
             if name in sources:
                 raise ValueError(message('duplicate', name))
             sources[name] = path
-    sources['og.png'] = WEB / 'og.png' if (WEB / 'og.png').is_file() else ROOT / 'og.png'
-    if not sources['og.png'].is_file():
-        sources['og.png'] = ROOT / 'samples/penguin.png'
+    sources['og.png'] = WEB / 'og.png'
     text = {name: path.read_text(encoding='utf-8') for name, path in sources.items()
             if path.is_file() and path.suffix in {'.html', '.js', '.css'}}
     if 'sheet.html' in text and 'index.html' in text:

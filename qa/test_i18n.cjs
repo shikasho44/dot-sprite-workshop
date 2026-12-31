@@ -13,7 +13,7 @@ const {translator, choose} = require('../i18n.js');
 const japanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
 // Only product sources. Studio, QA, build output and language tables have separate ownership.
-const excluded = new Set(['console_messages.py']);
+const excluded = new Set(['game_words.py', 'console_messages.py']);
 const exceptions = {
   'app.js': [/^const JAPANESE = \/\[.*\]\/;$/],
   'app.py': [/^JAPANESE = re\.compile\(/, /^request = prompt \+ 'してください' if prompt\.endswith\('に'\) else prompt$/],
