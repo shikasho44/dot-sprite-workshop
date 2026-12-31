@@ -4,6 +4,7 @@
 
 | 構成 | 取得先・ライセンス |
 | --- | --- |
+| Python 3.12.10（64ビット） | Python Software Foundation 配布の [NuGet パッケージ](https://www.nuget.org/packages/python/3.12.10)・[Python ライセンス](https://docs.python.org/3.12/license.html) |
 | pixelart-50m | [Hugging Face・MIT](https://huggingface.co/azyg0s/pixelart-50m/blob/5ae1940ba86eccc3cfa17952008f406a8b7c9c25/LICENSE) |
 | UbaNova-16 | [Hugging Face・Apache-2.0/NOTICE](https://huggingface.co/ubanova/UbaNova-16/tree/2c112bbfafafaa4990a90953452bab275dec10c2) |
 | CLIP ViT-B/32 | [Hugging Faceのモデル](https://huggingface.co/openai/clip-vit-base-patch32)・[OpenAI CLIPのライセンス](https://github.com/openai/CLIP/blob/main/LICENSE) |

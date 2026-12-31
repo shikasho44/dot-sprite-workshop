@@ -5,11 +5,12 @@
 ## 最初の1回だけ
 
 1. [GitHubのReleases](https://github.com/shikasho44/dot-sprite-workshop/releases/latest)から、Assets欄のWindows用ZIPを保存し、右クリックから「すべて展開」します。
-2. [Python 3.12.10のWindows installer (64-bit)](https://www.python.org/downloads/release/python-31210/#files) をインストールします。インストール画面で `py launcher` を有効にしてください。すでに64ビットのPython 3.12と `py` があればこの手順を省けます。
-3. 展開したフォルダの **Setup.cmd** をダブルクリックします。まず **C** を選ぶとCPUで動きます。CUDA 13に対応するNVIDIA GPUとドライバーがある場合は **N** を選ぶと高速化できます。
-4. `Setup complete` が出たら、同じフォルダの **Start.cmd** をダブルクリックします。ブラウザで開かなければ [ドット絵工房](http://127.0.0.1:8765/) を開きます。
+2. 展開したフォルダの **Setup.cmd** をダブルクリックします。Pythonは必要に応じて自動で用意します。CPU版かNVIDIA版が自動で選ばれ、10秒後に進みます。変更したいときだけ **C**（CPU版）か **N**（NVIDIA版）を押してください。
+3. 「準備ができました」と出たら、**Enter** で工房を開きます。次回からは **Start.cmd** をダブルクリックします。ブラウザで開かなければ [ドット絵工房](http://127.0.0.1:8765/) を開きます。
 
-Windows 10/11のx64を対象にしています。セットアップ時はインターネット接続が必要です。基本モデルは約1.2 GBで、これにPythonライブラリとPyTorchが加わります。Python環境は、Windowsのパス長制限にかかりにくいよう `%LOCALAPPDATA%\DotSpriteWorkshop\venv-v1` に入ります。モデルは展開したアプリの `data` に入ります。作業用の空きを含め、CPU版は5 GB以上、NVIDIA版は10 GB以上を目安にしてください。セットアップ後の翻訳・生成とアプリ間の素材の受け渡しはPC内で動きます。終了するときは起動ウィンドウで Ctrl+C を押します。
+「Windows によって PC が保護されました」と出たときは、上のGitHubのReleasesから取得したZIPであることを確かめてから「詳細情報」→「実行」を選びます。展開前なら、同じ確認をしてからZIPを右クリックし、「プロパティ」で「許可する」にチェックを入れ、「OK」を押してから展開する方法もあります。
+
+Windows 10/11のx64を対象にしています。セットアップ時はインターネット接続が必要です。基本モデルは約1.2 GBで、これにPythonライブラリとPyTorchが加わります。Python環境は `%LOCALAPPDATA%\DotSpriteWorkshop\venv-v1` に、モデルは展開したアプリの `data` に入ります。両方の保存先で、CPU版は5 GB以上、NVIDIA版は10 GB以上の空きが必要です。セットアップ後の翻訳・生成とアプリ間の素材の受け渡しはPC内で動きます。終了するときは起動ウィンドウで Ctrl+C を押します。
 
 ## ドット絵を作って動かす
 
@@ -51,6 +52,8 @@ NVIDIA版を入れたPCで **Setup-Image-Editing.cmd** を実行して再起動�
 
 ## 困ったとき
 
+準備が途中で止まったら、画面に出た段階と `setup-log.txt` を確認し、原因を直して **Setup.cmd** をもう一度開きます。ZIPの中や Program Files からは実行せず、ドキュメントなど書き込める場所に「すべて展開」してください。
+
 **Diagnose.cmd** を開くと、工房を起動せずにPython・ライブラリ、GPUとCUDAの利用可否、空き容量、モデルの状態を確認できます。通常の診断はネット接続なしで実行できます。Pythonが使えない状態でも、WindowsのGPU・空き容量・モデルの有無を表示します。SHA-256照合には実行できるPythonが必要です。
 
 診断後に **R** を選ぶと基本モデルを、**I** を選ぶと追加のAI画像編集モデルを修復します。取得・復元する対象は、不足したファイルと内容が一致しないファイルだけです。取得済みの検証可能なキャッシュは再利用します。モデル取得が途中で止まった場合も、もう一度同じ修復を実行してください。PythonライブラリやComfyUI本体の初回導入は、各セットアップを使います。
@@ -58,9 +61,9 @@ NVIDIA版を入れたPCで **Setup-Image-Editing.cmd** を実行して再起動�
 | 状況 | 確認すること |
 | --- | --- |
 | モデルに「未導入」と出る | 工房は起動時にモデルの有無を調べ、足りないモデルは選べなくします。Diagnose.cmd を開き、診断のあとで **R** を選ぶと、足りないファイルだけを取得します。翻訳だけが無いときは、英語で入力すれば生成できます。 |
-| Pythonが見つからない | 64ビットのPython 3.12を入れ、別の端末で `py -3.12 -V` が通るか確認します。 |
+| Pythonが見つからない | **Setup.cmd** を開きます。自動で用意するPythonは `%LOCALAPPDATA%\DotSpriteWorkshop\python-3.12.10` に入ります。手動で用意する場合は [Python 3.12.10（64ビット）](https://www.python.org/downloads/release/python-31210/#files) と `py launcher` を入れます。 |
 | モデル取得が途中で止まった | 起動ウィンドウに出た取得先・エラーを確認し、Setup.cmdをもう一度実行します。取得済みの重みは照合して再利用します。 |
-| NVIDIAを選んだがCUDAが使えない | GPUとドライバーのCUDA対応を確認するか、Setup.cmdを C でやり直します。 |
+| NVIDIAを選んだがCUDAが使えない | CUDAが起動しないときはCPU版で続けます。GPUとドライバーがCUDA 13に対応しているか確認してください。`Setup.cmd cuda` で指定した場合は切り替えずに停止します。 |
 | PyTorchのDLLを読み込めない | [Microsoft Visual C++ 再頒布可能パッケージ (x64)](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) を確認します。 |
 | 初回の生成が遅い | 初回はモデルを読み込みます。CPUではGPUより時間がかかります。軽い16×16のUbaNova-16から試せます。 |
 | 画像の描き直しを選べない | 基本セットアップでは変換見本を作れます。AIでの描き直しはNVIDIA対応の追加セットアップを完了してから再起動します。 |

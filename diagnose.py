@@ -88,7 +88,12 @@ def diagnose():
     bits = struct.calcsize('P') * 8
     print(f'\n[Python] {sys.version.split()[0]} / {bits}ビット\n  {sys.executable}')
     if bits != 64 or sys.version_info[:2] != (3, 12):
-        print('  配布版のセットアップには Python 3.12 (64ビット) と py ランチャーが必要です。')
+        print('  Setup.cmd で工房用の Python 3.12（64ビット）を用意できます。')
+    print(f'  セットアップの記録: {ROOT / "setup-log.txt"}')
+    if os.environ.get('LOCALAPPDATA'):
+        fallback = Path(os.environ['LOCALAPPDATA']) / 'DotSpriteWorkshop' / 'setup-log.txt'
+        if fallback.is_file():
+            print(f'  工房のフォルダに書き込めなかったときの記録: {fallback}')
     missing = missing_packages()
     print('  未導入: ' + ', '.join(missing) if missing else '  基本ライブラリ: 導入済み')
     cards, runtime = gpu_status()
