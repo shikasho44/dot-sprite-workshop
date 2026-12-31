@@ -121,7 +121,7 @@ class GenerationTests(unittest.TestCase):
         self.assertIn(app.REPAIR_HINT, result['error'])
 
     def test_variation_and_source_history(self):
-        self.assertEqual(variation.START_TIME, {'near': 0.45, 'medium': 0.6, 'far': 0.75})
+        self.assertEqual(variation.START_TIME, {'near': 0.6, 'medium': 0.75, 'far': 0.88})
         for distance in variation.START_TIME:
             request = dict(self.variation, seed=0, closeness=distance, project=1, candidate=2, parent=8)
             status, result = post('/generate-variation', request)
