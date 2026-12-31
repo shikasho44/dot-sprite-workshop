@@ -71,6 +71,17 @@ function Assert-SetupStorage($Mode, $Venv, $Models, [scriptblock]$Free = {
     Assert-SetupFolder $Models
 }
 
+# pip reports a slow package index as a missing package, so try again before giving up.
+function Install-WorkshopPackages($Python, [string[]]$Arguments, [int]$Tries = 3, [int]$Pause = 5) {
+    for ($attempt = 1; ; $attempt++) {
+        try { return Invoke-SetupPython $Python (@('-m', 'pip', 'install') + $Arguments) } catch {
+            if ($attempt -ge $Tries) { throw }
+            Write-SetupMessage "部品の取得が途切れました。続きから取得します。（$attempt / $($Tries - 1)回目）"
+            Start-Sleep -Seconds $Pause
+        }
+    }
+}
+
 function Install-WorkshopParts($Python, $Mode, [switch]$RequireCuda) {
     # A cancelled venv creation can leave a working interpreter without pip.
     if (!(Test-Path -LiteralPath (Join-Path (Split-Path -Parent $Python) 'pip.exe'))) {
@@ -78,7 +89,7 @@ function Install-WorkshopParts($Python, $Mode, [switch]$RequireCuda) {
     }
     if ($Mode -eq 'cuda') {
         Write-SetupMessage 'NVIDIA版のPyTorchを準備しています。'
-        Invoke-SetupPython $Python @('-m', 'pip', 'install', 'torch==2.13.0+cu130', '--index-url', 'https://download.pytorch.org/whl/cu130')
+        Install-WorkshopPackages $Python @('torch==2.13.0+cu130', '--index-url', 'https://download.pytorch.org/whl/cu130')
         try {
             Invoke-SetupPython $Python @('-c', "import torch; torch.ones(1, device='cuda'); torch.cuda.synchronize(); print(torch.cuda.get_device_name(0))")
         } catch {
@@ -90,10 +101,10 @@ function Install-WorkshopParts($Python, $Mode, [switch]$RequireCuda) {
     }
     if ($Mode -eq 'cpu') {
         Write-SetupMessage 'CPU版のPyTorchを準備しています。'
-        Invoke-SetupPython $Python @('-m', 'pip', 'install', 'torch==2.13.0+cpu', '--index-url', 'https://download.pytorch.org/whl/cpu')
+        Install-WorkshopPackages $Python @('torch==2.13.0+cpu', '--index-url', 'https://download.pytorch.org/whl/cpu')
     }
     Write-SetupMessage '残りの部品を準備しています。'
-    Invoke-SetupPython $Python @('-m', 'pip', 'install', '-r', 'requirements.txt')
+    Install-WorkshopPackages $Python @('-r', 'requirements.txt')
 }
 
 function Invoke-WorkshopSetup([string]$Requested) {
@@ -171,6 +182,9 @@ if ($MyInvocation.InvocationName -ne '.') {
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
         $env:PYTHONUTF8 = '1'
         $env:PIP_NO_INPUT = '1'
+        $env:PIP_DEFAULT_TIMEOUT = '60'
+        $env:PIP_RETRIES = '5'
+        $env:PIP_DISABLE_PIP_VERSION_CHECK = '1'
         exit (Invoke-WorkshopSetup $Mode)
     } finally {
         [Console]::OutputEncoding = $previousEncoding

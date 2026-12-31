@@ -128,6 +128,15 @@ exit /b 0'
     [IO.File]::WriteAllText($calls, '')
     Assert-Stops { Install-WorkshopParts $runtime cuda -RequireCuda } 'ドライバー'
     Assert-True ((Get-Content -LiteralPath $calls -Raw) -notmatch '\+cpu') 'explicit CUDA stops'
+    [IO.File]::WriteAllText($calls, '')
+    Set-FakeCommand runtime 'echo %* >> "%LOCALAPPDATA%\calls.txt"
+if exist "%LOCALAPPDATA%\second-try" exit /b 0
+echo. > "%LOCALAPPDATA%\second-try"
+exit /b 1'
+    Install-WorkshopPackages $runtime @('torch') -Pause 0
+    Assert-True (@(Get-Content -LiteralPath $calls).Count -eq 2) 'retry a dropped download'
+    Set-FakeCommand runtime 'exit /b 1'
+    Assert-Stops { Install-WorkshopPackages $runtime @('torch') -Pause 0 } '終了番号 1'
     & {
         $workshop = $temp
         [IO.File]::WriteAllText("$workshop\setup_models.py", '')
