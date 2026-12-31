@@ -18,7 +18,6 @@ $workshopText = @{
     extract = @('Pythonを展開しています。', 'Extracting Python.')
     launch = @('展開したPython 3.12（64ビット）を起動できません。', 'Could not start the extracted Python 3.12 (64-bit).')
     reuse = @('今のPython環境を使います。 {0}', 'Using the existing Python environment. {0}')
-    occupied = @('Python環境の場所を確認してください。別のフォルダが既にあります。 {0}', 'Another folder is in the way. Check the Python environment path. {0}')
     backup = @('起動できなかったPython環境を残しました。 {0}', 'Kept the previous Python environment that failed to start. {0}')
     create = @('工房用のPython環境を作っています。 {0}', 'Creating a Python environment for Workshop. {0}')
     failed = @('Python環境を作れませんでした。工房を閉じ、保存先と書き込み権限を確認してください。', 'Could not create the Python environment. Close Workshop and check the destination and write permissions.')

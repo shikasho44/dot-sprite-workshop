@@ -6,19 +6,21 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 with patch.dict(os.environ, SPRITE_DATA=str(ROOT / 'qa')):
     import app
     import projects
+    import reference
     import variation
 
 try:
@@ -56,6 +58,7 @@ class GenerationTests(unittest.TestCase):
         directory.mkdir()
         self.addCleanup(directory.rmdir)
         self.addCleanup((directory / 'projects.sqlite3').unlink, missing_ok=True)
+        self.addCleanup((directory / 'projects.sqlite3.before-v0.7.0').unlink, missing_ok=True)
         self.enterContext(patch.object(projects, 'DATA', directory))
         self.enterContext(patch.object(app, 'model_status', return_value=dict.fromkeys(app.MODEL_NEEDS, True)))
         engine = app.Generators()
@@ -131,6 +134,79 @@ class GenerationTests(unittest.TestCase):
             entry = projects.get_entry(result['history_id'])
             self.assertEqual(entry['label'], 'key · pixelart-50m · 似た別案')
             self.assertEqual(entry['data']['input'], {'data': request['image'], 'candidate': 2, 'parent': 8})
+
+    def test_history_migration(self):
+        path = projects.DATA / 'projects.sqlite3'
+        backup = projects.DATA / 'projects.sqlite3.before-v0.7.0'
+        legacy = projects.HISTORY.replace(' AUTOINCREMENT', '')
+        db = sqlite3.connect(path)
+        try:
+            with db:
+                db.execute(projects.PROJECTS)
+                db.execute(legacy)
+                db.execute(projects.HISTORY_INDEX)
+                db.execute("INSERT INTO projects VALUES (1, 'test', 'date')")
+                db.execute("INSERT INTO history VALUES (7, 1, 'studio', 'old', 'date', 1, '{}')")
+            # Fail after copying and dropping the old table, before commit.
+            with patch.object(projects, 'HISTORY_INDEX', 'INVALID SQL'), self.assertRaises(sqlite3.Error):
+                projects.list_projects()
+            self.assertNotIn('AUTOINCREMENT', db.execute("SELECT sql FROM sqlite_master WHERE name='history'").fetchone()[0])
+            self.assertEqual(db.execute('SELECT id, label FROM history').fetchall(), [(7, 'old')])
+            self.assertTrue(backup.is_file())
+            snapshot = backup.read_bytes()
+            with db:
+                db.execute("UPDATE history SET label = 'kept'")
+            self.assertEqual(projects.get_entry(7)['label'], 'kept')
+            self.assertTrue(projects.get_entry(7)['has_motion'])
+            db.execute(legacy)
+            self.assertEqual(db.execute('SELECT id, label FROM history').fetchall(), [(7, 'kept')])
+            self.assertTrue(projects.delete_entry(7))
+            self.assertGreater(projects.save_generation(1, 'new', self.text), 7)
+            self.assertEqual(backup.read_bytes(), snapshot)
+            copy = sqlite3.connect(backup)
+            try:
+                self.assertEqual(copy.execute('SELECT id, label FROM history').fetchall(), [(7, 'old')])
+                self.assertNotIn('AUTOINCREMENT', copy.execute("SELECT sql FROM sqlite_master WHERE name='history'").fetchone()[0])
+            finally:
+                copy.close()
+        finally:
+            db.close()
+
+    def test_stale_tab(self):
+        old = projects.save_generation(1, 'key', self.text)
+        created = projects.get_entry(old)['created']
+        self.assertEqual(post(f'/projects/entries/{old}/delete', {'created': created})[0], 200)
+        new = projects.save_generation(projects.create_project('other'), 'shield', self.text)
+        self.assertGreater(new, old)
+        for entry in (old, new):
+            for action in ('rename', 'delete'):
+                body = {'created': created if entry == old else 'stale', 'label': 'wrong'}
+                self.assertEqual(post(f'/projects/entries/{entry}/{action}', body)[0], 404)
+        self.assertEqual(projects.get_entry(new)['label'], 'shield · pixelart-50m')
+        self.assertFalse((projects.DATA / 'projects.sqlite3.before-v0.7.0').exists())
+
+    def test_edit_solid_subject(self):
+        image = Image.new('RGB', (32, 32), 'white')
+        ImageDraw.Draw(image).rectangle((6, 6, 25, 25), fill='red')
+        request = {'prompt': 'blue', 'image': reference.encode_png(image), 'finish': {'size': 48, 'margin': 3}}
+        app.ENGINE.device = 'cuda'
+        with patch.dict(sys.modules, torch=Mock()), patch.object(reference, 'redraw', return_value=([], 0)) as edit:
+            status, result = post('/generate-from-image', request)
+        self.assertEqual(status, 200)
+        self.assertEqual(edit.call_args.args[0].size, (20, 20))
+        self.assertEqual(result['original'], post('/reference-preview', request)[1]['original'])
+        preview = reference.load_input(result['original'])
+        self.assertEqual(preview.getbbox(), (3, 3, 45, 45))
+        self.assertEqual(preview.getpixel((24, 24)), (255, 0, 0, 255))
+
+    def test_diagonal_outline(self):
+        image = Image.new('RGB', (32, 32), 'white')
+        ImageDraw.Draw(image).polygon([(16, 3), (29, 16), (16, 29), (3, 16)], outline='black')
+        cut = reference.remove_background(image, holes='none')
+        colors = dict((color, count) for count, color in cut.getcolors())
+        self.assertEqual(colors[(0, 0, 0, 255)], 52)
+        self.assertEqual(colors[(255, 255, 255, 255)], 313)
+        self.assertEqual(reference.remove_background(image, holes='all').getpixel((13, 13))[3], 0)
 
     def test_rename_and_delete(self):
         one = projects.save_generation(1, 'key', self.text)

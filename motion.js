@@ -49,7 +49,7 @@
   const play = get('play'), step = get('step'), original = get('original');
   const similar = get('similar'), size = get('size'), tolerance = get('tolerance'), undo = get('undo');
   const actions = {gif: get('gif'), apng: get('apng'), sheet: get('sheet'), zip: get('export'), studio: get('send')};
-  const studio = typeof projectAPI !== 'undefined' && typeof projectAPI?.sendStudio === 'function';
+  const studio = typeof projectAPI !== 'undefined' && typeof projectAPI?.saveStudio === 'function';
   if (actions.studio) actions.studio.hidden = !studio;
   for (const [key, name] of Object.entries(MotionTools.EFFECTS)) effect.add(new Option(name, key));
   let state = null, revision = 0, timer = 0, pending = 0, worker = null;
@@ -97,6 +97,14 @@
   input.addEventListener('change', () => {
     if (input.files[0]) load(input.files[0]);
   });
+  for (const sample of document.querySelectorAll('[data-sample]')) {
+    sample.addEventListener('click', () => {
+      if (input.disabled) return;
+      input.value = '';
+      document.querySelector('#receive-error').textContent = '';
+      return load(null, null, sample);
+    });
+  }
 
   async function readPng(source) {
     let blob = source;
@@ -131,12 +139,20 @@
     } finally { bitmap.close(); }
   }
 
-  async function load(source, saved) {
+  async function load(source, saved, sample) {
     reset();
     const id = revision;
     try {
+      if (sample) {
+        const image = sample.querySelector('img');
+        await image.decode();
+        if (id !== revision) return;
+        source = await PixelTools.toBlob(PixelTools.scaled(image, 1));
+        if (id !== revision) return;
+      }
       const sprite = await readPng(source);
       if (id !== revision) return;
+      if (sample) effect.value = sample.dataset.sample;
       const {width, height} = sprite.image;
       if (saved && saved.mask.length !== width * height) throw new Error();
       if (saved) {
@@ -167,7 +183,7 @@
     } catch {
       if (id !== revision) return;
       input.value = '';
-      status.textContent = saved ? text.restore : text.png;
+      status.textContent = saved ? text.restore : sample ? t('motion.sampleError') : text.png;
       if (saved) throw new Error(text.restore);
     }
   }
@@ -422,8 +438,9 @@
       if (format === 'studio') {
         const files = frames.map((frame, i) => ({name: name(i), data: frameCanvas(frame).toDataURL('image/png').split(',')[1]}));
         const project = typeof activeProject === 'function' ? activeProject() : null;
-        await projectAPI.sendStudio(project, text.label(files.length), files, options.fps,
+        const entry = await projectAPI.saveStudio(project, text.label(files.length), files, options.fps,
           {...options, image: encoded, mask: mask.join('')});
+        if (id === revision && dialog.open) projectAPI.openStudio(entry);
         return;
       }
       const entries = [];

@@ -205,10 +205,10 @@ class Generators:
                 'original': encode_png(convert(load_input(raw), finish)), 'images': []}
 
     def generate_from_image(self, prompt, raw, english, finish, seed=None):
-        from reference import convert, encode_png, load_input, redraw, remove_background
+        from reference import encode_png, load_input, redraw, remove_background, sprite
 
         image = remove_background(load_input(raw), holes=finish['cut'])
-        original = encode_png(convert(image, finish))
+        original = encode_png(sprite(image, **{key: value for key, value in finish.items() if key != 'cut'}))
         with self.lock:
             import torch
 
@@ -484,10 +484,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def edit_entry(self, action, request):
         entry = int(action[1])
+        created = request.get('created')
+        if 'created' in request and not isinstance(created, str):
+            raise MessageError('error.invalid')
         if action[2] == 'rename':
-            updated = projects.rename_entry(entry, request.get('label'))
+            updated = projects.rename_entry(entry, request.get('label'), created)
         else:
-            updated = projects.delete_entry(entry)
+            updated = projects.delete_entry(entry, created)
         if updated:
             self.send_json(200, {'id': entry})
         else:

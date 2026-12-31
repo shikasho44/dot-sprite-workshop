@@ -99,17 +99,36 @@ exit /b 0' -f $case[0],$case[1])
         $target = Join-Path $pythonHome 'python-3.12.10'
         [IO.File]::Copy($zip, "$target.part")
         [void][IO.Directory]::CreateDirectory("$target.staging\interrupted")
+        Assert-Stops { Install-WorkshopPython -Models "$target.staging\store" } '保存先や履歴'
+        Assert-True (Test-Path -LiteralPath "$target.staging\interrupted") 'leave staging with user data in place'
         $local = Install-WorkshopPython { throw 'unexpected download' }
         Assert-True ($local -eq "$target\tools\python.exe" -and (Find-WorkshopPython).Executable -eq $local) 'resume and find local Python'
         Assert-True (!(Test-Path -LiteralPath "$target\interrupted") -and !(Test-Path -LiteralPath "$target.part")) 'staging cleanup'
-        [void][IO.Directory]::CreateDirectory("$venv\Scripts")
-        [IO.File]::WriteAllText("$venv\Scripts\python.exe", 'broken')
         function Invoke-SetupPython($Executable, $Arguments) {
             if ($Arguments[-1] -ne $venv -or $Executable -ne $local) { throw 'wrong venv arguments' }
             [void][IO.Directory]::CreateDirectory("$venv\Scripts")
             [IO.File]::WriteAllText("$venv\Scripts\python.exe", 'fake')
         }
-        $new = Get-WorkshopVenv $venv
+        $other = Join-Path $temp 'other'
+        [void][IO.Directory]::CreateDirectory("$other\Scripts")
+        [IO.File]::WriteAllText("$other\Scripts\python.exe", 'broken')
+        [IO.File]::WriteAllText("$other\pyvenv.cfg", 'home = other')
+        Assert-Stops { Get-WorkshopVenv $other } '工房専用'
+        $workshopLanguage = 1
+        Assert-Stops { Get-WorkshopVenv $other } 'could not verify.*other'
+        $workshopLanguage = 0
+        Assert-True (Test-Path -LiteralPath "$other\pyvenv.cfg") 'leave unrelated Python in place'
+        [void](Get-WorkshopVenv $venv)
+        [IO.File]::WriteAllText("$venv\Scripts\python.exe", 'broken')
+        Assert-Stops { Get-WorkshopVenv $venv "$venv\" } '保存先や履歴'
+        Assert-Stops { Get-WorkshopVenv $venv "$($venv.ToUpperInvariant())\x\..\store" } '保存先や履歴'
+        [void][IO.Directory]::CreateDirectory("$venv\old\store")
+        $history = "$venv\old\store\projects.sqlite3"
+        [IO.File]::WriteAllText($history, 'history')
+        Assert-Stops { Get-WorkshopVenv $venv } '保存先や履歴'
+        Assert-True ([IO.File]::ReadAllText($history) -eq 'history') 'keep nested history in place'
+        [IO.File]::Delete($history)
+        $new = Get-WorkshopVenv $venv "$venv-other"
         $again = Get-WorkshopVenv $venv
         $backup = @(Get-ChildItem -LiteralPath $pythonHome -Filter 'venv-v1.broken-*')
         Assert-True ($backup.Count -eq 1 -and [IO.File]::ReadAllText("$($backup[0].FullName)\Scripts\python.exe") -eq 'broken') 'keep broken venv'

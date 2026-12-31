@@ -101,6 +101,7 @@
     "other": "{count} candidates selected"
   },
   "batch.stop": "Stop",
+  "batch.back": "Back to batch results",
   "batch.stopped": "Stopped after completing {completed} of {total}.",
   "batch.stopping": "Stopping after the current subject…",
   "batch.style": "e.g. RPG icon",
@@ -366,6 +367,8 @@
   "save.sheetError": "Could not create the sprite sheet.",
   "save.zip": "Save all as ZIP",
   "save.zipError": "Could not create the ZIP.",
+  "setup.dataInside": "This folder contains the data location or saved history. It has not been moved. Keep the data here and choose a new location for Python. {folder}",
+  "setup.unknownFolder": "Setup could not verify that this Python folder belongs to Workshop. It has not been moved. Check its contents and choose a new location for Python. {folder}",
   "sheet.advice": "Use a transparent or solid background with space between sprites.",
   "sheet.back": "Back to Workshop",
   "sheet.blanks": {

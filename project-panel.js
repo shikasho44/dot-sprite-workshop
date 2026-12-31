@@ -83,12 +83,12 @@ function renderHistoryItem(entry) {
   actions.append(entryButton(t('project.rename'), async () => {
     const label = window.prompt(t('error.rename'), entry.label);
     if (label === null) return;
-    await projectAPI.request(path + '/rename', {label});
+    await projectAPI.request(path + '/rename', {label, created: entry.created});
     title.textContent = entry.label = label.trim();
     projectStatus.textContent = t('project.renamed');
   }), entryButton(t('project.delete'), async () => {
     if (!window.confirm(t('project.confirm', {label: entry.label}))) return;
-    await projectAPI.request(path + '/delete', {});
+    await projectAPI.request(path + '/delete', {created: entry.created});
     const next = item.nextElementSibling || item.previousElementSibling;
     item.remove();
     projectStatus.textContent = t('project.deleted');
