@@ -46,7 +46,7 @@ Choose a project or create one under **Projects**. Workshop saves generated cand
 
 Studio transfers save the frames and frame rate. Choose **Reopen in Studio** or **Open animation selection** to resume. In Studio, **Save Studio work** records the frame order, selected frame, frame rate and settings. Save or export changes in the pixel editor before leaving it.
 
-Close the app before copying `data`, which includes `projects.sqlite3` and the downloaded models. To move to another PC, copy this folder to the new installation and run setup there to rebuild Python.
+Close the app before copying `data`, which includes `projects.sqlite3` and the downloaded models. To move to another PC, copy this folder to the new installation and run setup there to rebuild Python. The first launch of v0.7.0 moves the history to a new format and keeps the previous file as `data/projects.sqlite3.before-v0.7.0`.
 
 ## Optional AI redrawing
 
