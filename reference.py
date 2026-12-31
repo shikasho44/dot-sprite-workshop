@@ -80,13 +80,13 @@ def remove_background(image, *, generated=False, holes='auto'):
 
         threshold = 64 if generated else 32
         if np.mean(border <= threshold) >= 0.66:
-            _, labels, _, _ = cv2.connectedComponentsWithStats((difference <= threshold).astype(np.uint8), connectivity=8)
+            _, labels, _, _ = cv2.connectedComponentsWithStats((difference <= threshold).astype(np.uint8), connectivity=4)
             outer = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
             remove = np.isin(labels, outer[outer > 0])
             # Enclosed background such as a key ring. Leave small isolated highlights intact.
             close = (difference <= (29 if generated else 8)).astype(np.uint8)
             close[remove] = 0
-            _, areas, stats, _ = cv2.connectedComponentsWithStats(close, connectivity=8)
+            _, areas, stats, _ = cv2.connectedComponentsWithStats(close, connectivity=4)
             for index in range(1, len(stats) if holes != 'none' else 1):
                 if stats[index, cv2.CC_STAT_AREA] < max(12, width * height // 450):
                     continue

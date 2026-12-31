@@ -214,7 +214,7 @@ variationBack.addEventListener('click', async () => {
   const {previous, input} = currentView;
   status.classList.remove('error');
   if (previous?.groups) {
-    batchMode.show(previous);
+    batchMode.resume();
   } else if (previous) {
     showGeneration(previous.data, previous.prompt, previous.input, previous.previous);
   } else {
@@ -242,7 +242,7 @@ function restoreGeneration(saved, id) {
   }
   selectSource(data.model, saved.prompt || '');
   status.classList.remove('error');
-  showGeneration(data, saved.prompt || '', saved.input);
+  showGeneration(data, saved.prompt || '', saved.input, data.variation ? batchMode.parentOf(saved.input) : null);
 }
 
 WorkshopI18n.ready.then(() => {
@@ -316,6 +316,7 @@ const saveScale = document.querySelector('#save-scale');
 const saveZip = document.querySelector('#save-zip');
 const saveSheet = document.querySelector('#save-sheet');
 let scaleRevision = 0;
+let savingZip = false, savingSheet = false;
 
 function scaleFactorForSave() {
   return Number(saveScale.value) || 1;
@@ -355,9 +356,10 @@ function bundleName(tiles, suffix, factor) {
 }
 
 saveZip.addEventListener('click', async () => {
+  if (savingZip) return;
   const tiles = shownTiles();
   if (!tiles.length) return;
-  saveZip.disabled = true;
+  savingZip = saveZip.disabled = true;
   try {
     const factor = scaleFactorForSave();
     const filename = bundleName(tiles, '.zip', factor);
@@ -369,13 +371,14 @@ saveZip.addEventListener('click', async () => {
   } catch (error) {
     status.classList.add('error');
     status.textContent = error.message || t('save.zipError');
-  } finally { saveZip.disabled = false; batchMode.updateSelection(); }
+  } finally { savingZip = false; batchMode.updateSelection(); }
 });
 
 saveSheet.addEventListener('click', async () => {
+  if (savingSheet) return;
   const tiles = shownTiles();
   if (!tiles.length) return;
-  saveSheet.disabled = true;
+  savingSheet = saveSheet.disabled = true;
   try {
     const factor = scaleFactorForSave();
     const filename = bundleName(tiles, '-sheet.png', factor);
@@ -386,7 +389,7 @@ saveSheet.addEventListener('click', async () => {
   } catch (error) {
     status.classList.add('error');
     status.textContent = error.message || t('save.sheetError');
-  } finally { saveSheet.disabled = false; batchMode.updateSelection(); }
+  } finally { savingSheet = false; batchMode.updateSelection(); }
 });
 
 function modelAvailable(value) {
@@ -466,6 +469,7 @@ form.addEventListener('change', event => {
   if (event.target.name === 'mode' || event.target.name === 'model') {
     referenceError.textContent = '';
     syncGenerator();
+    if (event.target.name === 'mode' && event.target.value === 'batch') batchMode.resume();
   }
 });
 referenceInput.addEventListener('change', () => { referenceError.textContent = ''; });

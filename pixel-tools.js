@@ -359,26 +359,48 @@ const PixelTools = (() => {
 
   // Enclosed background (a bow, a key ring) has a crisp outline. A white belly or a ghost fades into
   // its own shading, so many pixels just outside the area are still close to the background color.
-  function hasCrispEdge(area, {data, width, height}, background) {
-    const inside = new Uint8Array(width * height);
-    for (const p of area) inside[p] = 1;
+  const CORE = 0, FRINGE = 1, SOFT = 2, HARD = 3, AREA = 4;
+  function hasCrispEdge(queue, end, marks, {width, height}) {
     const reach = 1 + 2 * Math.max(1, Math.round(Math.min(width, height) / 150));
-    let layer = area, soft = 0, total = 0;
-    for (let distance = 1; distance <= reach; distance++) {
-      const next = [];
-      for (const p of layer) {
-        neighbors(p, width, height, true, q => {
-          if (inside[q]) return;
-          inside[q] = 1;
-          next.push(q);
-          // The first ring is only antialiasing.
-          if (distance === 1) return;
-          total++;
-          if (colorDistance(data, q * 4, background) < 60) soft++;
-        });
-      }
-      layer = next;
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let i = 0; i < end; i++) {
+      const p = queue[i], x = p % width, y = Math.floor(p / width);
+      marks[p] = AREA;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
     }
+    // Eight-neighbor rings are square windows. Slide two windows to skip the antialiasing ring.
+    const padding = 2 * reach + 1;
+    const span = right - left + 1;
+    const maxRing = (span + 2 * reach) * (bottom - top + 1 + 2 * reach) - end;
+    const outer = new Int32Array(span + 2 * padding), inner = new Int32Array(outer.length);
+    function update(columns, y, sign) {
+      if (y < top || y > bottom) return;
+      const row = y * width + left;
+      for (let x = 0; x < span; x++) columns[padding + x] += sign * (marks[row + x] === AREA);
+    }
+    let total = 0, soft = 0;
+    for (let y = top - reach; y <= Math.min(height - 1, bottom + reach); y++) {
+      update(outer, y + reach, 1);
+      update(outer, y - reach - 1, -1);
+      update(inner, y + 1, 1);
+      update(inner, y - 2, -1);
+      if (y < 0) continue;
+      let near = 0, far = 0;
+      for (let x = left - reach; x <= Math.min(width - 1, right + reach); x++) {
+        const i = padding + x - left;
+        far += outer[i + reach] - outer[i - reach - 1];
+        near += inner[i + 1] - inner[i - 2];
+        if (x < 0 || near || !far) continue;
+        total++;
+        if (marks[y * width + x] <= SOFT) soft++;
+      }
+      // Even the largest possible ring cannot dilute this much shading.
+      if (soft * 5 >= maxRing) break;
+    }
+    for (let i = 0; i < end; i++) marks[queue[i]] = SOFT;
     return !total || soft / total < 0.2;
   }
 
@@ -390,27 +412,31 @@ const PixelTools = (() => {
     const candidates = new Uint8Array(count);
     const queue = new Int32Array(count);
     for (let p = 0; p < count; p++) {
-      if (colorDistance(data, 4 * p, background) <= 32) candidates[p] = 1;
+      const difference = colorDistance(data, 4 * p, background);
+      candidates[p] = difference <= 8 ? CORE : difference <= 32 ? FRINGE : difference < 60 ? SOFT : HARD;
     }
 
     function flood(start, outer) {
+      const limit = outer ? FRINGE : CORE;
       let end = 0;
-      function add(p) {
-        if (candidates[p] !== 1) return;
-        if (!outer && colorDistance(data, p * 4, background) > 8) return;
-        candidates[p] = 2;
-        queue[end++] = p;
+      function addRun(p) {
+        if (candidates[p] > limit) return;
+        const row = p - p % width;
+        while (p > row && candidates[p - 1] <= limit) p--;
+        while (p < row + width && candidates[p] <= limit) {
+          // Visited background still counts as soft around another hole.
+          candidates[p] = SOFT;
+          queue[end++] = p++;
+        }
       }
-      add(start);
+      addRun(start);
       for (let i = 0; i < end; i++) {
-        const p = queue[i], x = p % width;
-        if (x) add(p - 1);
-        if (x < width - 1) add(p + 1);
-        if (p >= width) add(p - width);
-        if (p < count - width) add(p + width);
+        const p = queue[i];
+        if (p >= width) addRun(p - width);
+        if (p < count - width) addRun(p + width);
       }
       if (outer || (end >= Math.max(12, Math.floor(count / 450)) &&
-          (holes === 'all' || hasCrispEdge(queue.slice(0, end), pixels, background)))) {
+          (holes === 'all' || hasCrispEdge(queue, end, candidates, pixels)))) {
         for (let i = 0; i < end; i++) data[queue[i] * 4 + 3] = 0;
       }
     }
@@ -424,7 +450,7 @@ const PixelTools = (() => {
     }
     if (holes === 'none') return;
     for (let p = 0; p < count; p++) {
-      if (candidates[p] === 1) flood(p, false);
+      if (candidates[p] === CORE) flood(p, false);
     }
   }
 

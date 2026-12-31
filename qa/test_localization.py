@@ -110,6 +110,11 @@ class LocaleTests(unittest.TestCase):
         with patch.object(build_web, 'OUT', self.scratch() / 'web'):
             build_web.build(set())
             out = build_web.OUT
+            self.assertEqual((out / 'og.png').read_bytes(), (build_web.WEB / 'og.png').read_bytes())
+            is_file = Path.is_file
+            with patch.object(Path, 'is_file', lambda p: p != build_web.WEB / 'og.png' and is_file(p)):
+                with self.assertRaisesRegex(ValueError, 'og.png'):
+                    build_web.build(set())
             self.assertTrue((out / 'locales/offline.js').is_file())
             self.assertEqual({p.suffix for p in (out / 'en').iterdir()}, {'.html'})
             for name in ('index.html', 'sheet.html', 'image.html', 'motion.html'):

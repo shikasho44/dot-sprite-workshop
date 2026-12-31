@@ -80,6 +80,43 @@ test('background flood, holes and crop match the original sheet byte for byte', 
   }
 });
 
+function enclosed(size, count) {
+  const image = new TestImageData(size, size);
+  image.data.fill(255);
+  const step = size / count;
+  for (let y = 1; y < size - 1; y++) {
+    for (let x = 1; x < size - 1; x++) {
+      const dx = x % step, dy = y % step;
+      if (dx < 4 || dy < 4 || dx >= step - 4 || dy >= step - 4 || (dx === 4 && dy === 4)) {
+        image.data[(y * size + x) * 4] = x < size / 2 ? 0 : 210;
+      }
+    }
+  }
+  return image;
+}
+
+test('automatic cut matches the previous RGBA output without per-hole image buffers', t => {
+  const allocations = [];
+  function tracked(ArrayType) {
+    return class extends ArrayType {
+      constructor(length) { super(length); allocations.push(this.byteLength); }
+    };
+  }
+  const source = require('node:fs').readFileSync(require.resolve('../pixel-tools.js'), 'utf8');
+  const pixel = vm.runInNewContext(source + '\nPixelTools', {
+    Uint8Array: tracked(Uint8Array), Int32Array: tracked(Int32Array), Math,
+  });
+  for (const [size, count, crc] of [[120, 6, 3282747223], [400, 10, 3808939927], [4000, 20, 2139937015]]) {
+    const image = enclosed(size, count);
+    allocations.length = 0;
+    const start = performance.now();
+    (size === 4000 ? tools : pixel).cutBackground(image);
+    t.diagnostic(`${size}×${size}, ${count ** 2} holes: ${Math.round(performance.now() - start)} ms`);
+    assert.equal(tools.crc32(image.data), crc);
+    if (size !== 4000) assert.ok(allocations.filter(bytes => bytes >= size * size).length <= 2);
+  }
+});
+
 test('automatic background removal leaves the source and transparent sprites intact', () => {
   const bg = pixels('wwwww', 'wg#dw', 'wwwww');
   const initial = structuredClone(bg);

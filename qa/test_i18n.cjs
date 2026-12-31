@@ -75,7 +75,7 @@ function checkMarkup(file, source, used) {
 }
 
 test('all HTML, client and server keys resolve and every translation has a caller', () => {
-  const used = new Set();
+  const used = new Set(Array.from(read('setup/get-python.ps1').matchAll(/Stop-WorkshopRepair '(setup\.\w+)'/g), m => m[1]));
   for (const file of sources) {
     const source = read(file);
     if (file.endsWith('.html')) {

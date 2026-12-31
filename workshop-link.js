@@ -11,7 +11,8 @@ async function sendCandidateToStudio(button) {
     const project = activeProject();
     // The save link may be enlarged; Studio always gets the original dots.
     const item = await spriteHandoff.pack(card.querySelector('img').src, link.download);
-    await projectAPI.sendStudio(project, t('history.candidate', {name: link.download}), [item], null);
+    const id = await projectAPI.saveStudio(project, t('history.candidate', {name: link.download}), [item], null);
+    projectAPI.openStudio(id);
   } catch (error) {
     spriteLinkStatus.textContent = error.message;
     button.disabled = false;

@@ -8,6 +8,8 @@ const batchMode = (() => {
   const count = document.querySelector('#batch-count');
   const first = document.querySelector('#batch-first');
   const clear = document.querySelector('#batch-clear');
+  const back = document.querySelector('#batch-back');
+  let latest = null;
   let stopping = false;
 
   function readTopics() {
@@ -29,18 +31,32 @@ const batchMode = (() => {
   }
 
   function updateSelection() {
+    const selected = controls.hidden ? null : shownTiles().length;
+    saveZip.disabled = savingZip || selected === 0;
+    saveSheet.disabled = savingSheet || selected === 0;
     if (controls.hidden) return;
-    const selected = shownTiles().length;
     count.textContent = t('batch.selected', {count: selected});
-    clear.disabled = saveZip.disabled = saveSheet.disabled = !selected;
+    clear.disabled = !selected;
     first.disabled = !results.querySelector('.tile');
   }
 
   function setVisible(visible) {
     controls.hidden = !visible;
+    back.hidden = visible || !latest;
     saveZip.textContent = visible ? t('batch.zip') : t('save.zip');
-    saveSheet.disabled = saveZip.disabled = false;
     updateSelection();
+  }
+
+  function resume() {
+    if (!latest || submit.disabled || latest === currentView) return;
+    document.querySelector('input[name="mode"][value="batch"]').checked = true;
+    syncGenerator();
+    show(latest);
+  }
+
+  function parentOf(input) {
+    if (input?.parent && latest?.entries.get(input.parent)?.includes(input.data)) return latest;
+    return null;
   }
 
   function show(view) {
@@ -117,6 +133,7 @@ const batchMode = (() => {
         }
         if (data) {
           if (data.history_error) warning = data.history_error;
+          if (data.history_id) view.entries.set(data.history_id, data.images);
           group = successGroup(item, data);
         }
         const previous = view.groups[item.index];
@@ -153,12 +170,17 @@ const batchMode = (() => {
       topics.focus();
       return;
     }
-    const view = {model, groups: [], batch: crypto.randomUUID(), total: items.length, summary: ''};
+    const view = {model, groups: [], entries: new Map(), batch: crypto.randomUUID(), total: items.length, summary: ''};
+    latest = view;
     show(view);
     document.querySelector('#results-title').focus();
     return run(view, items);
   }
 
+  back.addEventListener('click', () => {
+    resume();
+    document.querySelector('#results-title').focus();
+  });
   stop.addEventListener('click', () => {
     stop.disabled = stopping = true;
     status.textContent = t('batch.stopping');
@@ -172,5 +194,5 @@ const batchMode = (() => {
     updateSelection();
   });
   results.addEventListener('change', updateSelection);
-  return {start, show, setVisible, updateSelection};
+  return {start, resume, parentOf, setVisible, updateSelection};
 })();

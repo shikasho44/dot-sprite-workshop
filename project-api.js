@@ -28,10 +28,10 @@ const projectAPI = {
     location.href = '/studio/app/#project-entry-' + id;
   },
 
-  async sendStudio(project, label, files, fps, motion = null) {
+  async saveStudio(project, label, files, fps, motion = null) {
     const {id} = await this.request('/projects/studio', {project, label, files, fps, motion,
       title_kind: motion ? 'motion' : 'candidate'});
-    this.openStudio(id);
+    return id;
   },
 
   files(frames) {

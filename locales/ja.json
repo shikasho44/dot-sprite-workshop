@@ -101,6 +101,7 @@
     "other": "{count}案を選択中"
   },
   "batch.stop": "止める",
+  "batch.back": "まとめて作った一覧に戻る",
   "batch.stopped": "停止しました。{total}件中{completed}件を作りました。",
   "batch.stopping": "今の題材が終わったら止めます。",
   "batch.style": "例　RPGのアイコン風",
@@ -366,6 +367,8 @@
   "save.sheetError": "シートを作れませんでした。",
   "save.zip": "全部をZIPで保存",
   "save.zipError": "ZIPを作れませんでした。",
+  "setup.dataInside": "データの保存先や履歴があるため、このフォルダは移動しません。データを残したまま、Python環境には別の空き場所を指定してください。 {folder}",
+  "setup.unknownFolder": "工房専用のPython環境か確認できないため、このフォルダは移動しません。中身を確認し、Python環境には別の空き場所を指定してください。 {folder}",
   "sheet.advice": "透過済みか単色背景で、各区画の間に余白があるシートが適しています。",
   "sheet.back": "工房に戻る",
   "sheet.blanks": {

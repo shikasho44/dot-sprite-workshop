@@ -21,20 +21,6 @@
   }
 
   input.addEventListener('change', () => { error.textContent = ''; });
-  for (const sample of samples) {
-    sample.addEventListener('click', async () => {
-      if (input.disabled) return;
-      try {
-        const image = sample.querySelector('img');
-        await image.decode();
-        const blob = await PixelTools.toBlob(PixelTools.scaled(image, 1));
-        document.querySelector('#motion-effect').value = sample.dataset.sample;
-        receive(new File([blob], 'sample.png', {type: 'image/png'}));
-      } catch {
-        error.textContent = t('motion.sampleError');
-      }
-    });
-  }
 
   if (location.hash !== '#sprite-handoff') return;
   try {

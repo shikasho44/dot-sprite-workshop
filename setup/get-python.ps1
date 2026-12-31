@@ -99,17 +99,57 @@ function Get-Sha256([string]$Path) {
     finally { $file.Dispose(); $algorithm.Dispose() }
 }
 
-function Remove-PythonStage([string]$Stage) {
+function Remove-PythonStage([string]$Stage, [string]$Models) {
     if (!(Test-Path -LiteralPath $Stage)) { return }
     $actual = (Get-Item -LiteralPath $Stage -Force).FullName
     $expected = [IO.Path]::Combine([IO.Path]::GetFullPath($pythonHome), 'python-3.12.10.staging')
     if ($actual -ne $expected -or ([IO.File]::GetAttributes($actual) -band [IO.FileAttributes]::ReparsePoint)) {
         throw (Get-WorkshopText 'stage')
     }
+    Assert-WorkshopRepair $actual $Models
     Remove-Item -LiteralPath $actual -Force -Recurse
 }
 
-function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonPackage}) {
+function Stop-WorkshopRepair([string]$Key, [string]$Folder) {
+    $language = @('ja', 'en')[$workshopLanguage]
+    $file = Join-Path (Split-Path -Parent $PSScriptRoot) "locales\$language.json"
+    $messages = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+    throw $messages.$Key.Replace('{folder}', $Folder)
+}
+
+function Assert-WorkshopRepair([string]$Folder, [string]$Models, [string]$Kind) {
+    $root = [IO.Path]::GetFullPath($Folder).TrimEnd('\')
+    if (!$Models) { $Models = Join-Path (Split-Path -Parent $PSScriptRoot) 'data' }
+    $store = [IO.Path]::GetFullPath($Models).TrimEnd('\')
+    if (("$store\").StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+        Stop-WorkshopRepair 'setup.dataInside' $root
+    }
+    if (!(Test-Path -LiteralPath $root)) { return }
+    $marker = Join-Path $root '.dot-sprite-workshop'
+    if ($Kind -and (([IO.File]::GetAttributes($root) -band [IO.FileAttributes]::ReparsePoint) -or
+        !(Test-Path -LiteralPath $marker -PathType Leaf) -or
+        ([IO.File]::GetAttributes($marker) -band [IO.FileAttributes]::ReparsePoint) -or
+        [IO.File]::ReadAllText($marker) -cne $Kind)) {
+        Stop-WorkshopRepair 'setup.unknownFolder' $root
+    }
+    # A previous data location may differ from SPRITE_DATA today.
+    $folders = [Collections.Generic.Stack[string]]::new()
+    $folders.Push($root)
+    while ($folders.Count) {
+        $current = $folders.Pop()
+        if ([IO.Directory]::GetFiles($current, 'projects.sqlite3*').Length) {
+            Stop-WorkshopRepair 'setup.dataInside' $root
+        }
+        foreach ($child in [IO.Directory]::EnumerateDirectories($current)) {
+            if ([IO.File]::GetAttributes($child) -band [IO.FileAttributes]::ReparsePoint) {
+                Stop-WorkshopRepair 'setup.unknownFolder' $root
+            }
+            $folders.Push($child)
+        }
+    }
+}
+
+function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonPackage}, [string]$Models = $env:SPRITE_DATA) {
     $spec = Get-Content -LiteralPath $packageFile -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($spec.version -ne '3.12.10' -or $spec.url -cne 'https://www.nuget.org/api/v2/package/python/3.12.10' -or
         $spec.sha256 -notmatch '^[0-9a-f]{64}$' -or [string]$spec.size -notmatch '^[1-9][0-9]*$') {
@@ -124,7 +164,8 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
     $lock = [IO.FileStream]::new("$target.lock", [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose)
     try {
         if (Test-WorkshopPython "$target\tools\python.exe" -Base) { return "$target\tools\python.exe" }
-        Remove-PythonStage $stage
+        Assert-WorkshopRepair $target $Models 'python'
+        Remove-PythonStage $stage $Models
         if (!(Test-Path -LiteralPath $part -PathType Leaf) -or (Get-Item -LiteralPath $part).Length -ne [long]$spec.size) {
             Write-SetupMessage (Get-WorkshopText 'download')
             & $Fetch $spec.url $part ([long]$spec.size)
@@ -141,7 +182,9 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
         if (!(Test-WorkshopPython "$stage\tools\python.exe" -Base)) {
             throw (Get-WorkshopText 'launch')
         }
+        [IO.File]::WriteAllText("$stage\.dot-sprite-workshop", 'python')
         if (Test-Path -LiteralPath $target) {
+            Assert-WorkshopRepair $target $Models 'python'
             [IO.Directory]::Move($target, "$target.broken-$(Get-Date -Format yyyyMMdd-HHmmss-fff)")
         }
         [IO.Directory]::Move($stage, $target)
@@ -151,24 +194,25 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
         try {
             # Keep an unfinished download for the next run.
             if ($done -and (Test-Path -LiteralPath $part -PathType Leaf)) { Remove-Item -LiteralPath $part -Force }
-            Remove-PythonStage $stage
+            Remove-PythonStage $stage $Models
         } finally { $lock.Dispose() }
     }
 }
 
-function Get-WorkshopVenv([string]$Venv) {
+function Get-WorkshopVenv([string]$Venv, [string]$Models = $env:SPRITE_DATA) {
+    $Venv = [IO.Path]::GetFullPath($Venv)
+    if ($Venv -eq [IO.Path]::GetPathRoot($Venv)) { Stop-WorkshopRepair 'setup.unknownFolder' $Venv }
+    $Venv = $Venv.TrimEnd('\')
     $python = Join-Path $Venv 'Scripts\python.exe'
     if (Test-WorkshopPython $python) {
         Write-SetupMessage ((Get-WorkshopText 'reuse') -f $python)
         return $python
     }
+    Assert-WorkshopRepair $Venv $Models 'venv'
     $base = Find-WorkshopPython
-    if (!$base) { $base = @{ Executable = Install-WorkshopPython; Prefix = @() } }
+    if (!$base) { $base = @{ Executable = Install-WorkshopPython -Models $Models; Prefix = @() } }
     if (Test-Path -LiteralPath $Venv) {
-        if (!(Test-Path -LiteralPath "$Venv\pyvenv.cfg") -and !(Test-Path -LiteralPath $python) -and
-            $Venv -ne (Join-Path $pythonHome 'venv-v1')) {
-            throw ((Get-WorkshopText 'occupied') -f $Venv)
-        }
+        Assert-WorkshopRepair $Venv $Models 'venv'
         $backup = "$Venv.broken-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
         [IO.Directory]::Move($Venv, $backup)
         Write-SetupMessage ((Get-WorkshopText 'backup') -f $backup)
@@ -179,6 +223,7 @@ function Get-WorkshopVenv([string]$Venv) {
     if (!(Test-WorkshopPython $python)) {
         throw (Get-WorkshopText 'failed')
     }
+    [IO.File]::WriteAllText("$Venv\.dot-sprite-workshop", 'venv')
     return $python
 }
 

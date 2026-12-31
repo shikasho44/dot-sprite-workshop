@@ -140,7 +140,7 @@ function Invoke-WorkshopSetup([string]$Requested) {
         $step = '1/4 Python'
         $hint = (Get-WorkshopText 'connection')
         Write-SetupMessage $step
-        $python = Get-WorkshopVenv $venv
+        $python = Get-WorkshopVenv $venv $models
         Invoke-SetupPython $python @('-V') -Show
 
         $step = (Get-WorkshopText 'parts')
