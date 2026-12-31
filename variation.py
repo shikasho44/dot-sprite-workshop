@@ -28,8 +28,9 @@ def candidate_pixels(image):
     import numpy as np
 
     pixels = np.array(image, dtype=np.float32)
-    # Palette quantization can leave arbitrary RGB under transparent pixels.
-    pixels[pixels[..., 3] == 0, :3] = 0
+    # The model was trained with mid-gray (0 after scaling) under transparent pixels. Measured on its
+    # own output; black there turns into specks around the subject.
+    pixels[pixels[..., 3] == 0, :3] = 127.5
     return (pixels / 127.5 - 1).transpose(2, 0, 1)
 
 

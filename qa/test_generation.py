@@ -162,7 +162,7 @@ class FlowTests(unittest.TestCase):
         pixels = variation.candidate_pixels(self.image)
         self.assertEqual(pixels.shape, (4, 32, 32))
         self.assertEqual(pixels[:, 0, 0].tolist(), [1, -1, 1, 1])
-        self.assertEqual(pixels[:, 0, 1].tolist(), [-1, -1, -1, -1])
+        self.assertEqual(pixels[:, 0, 1].tolist(), [0, 0, 0, -1])
 
     @unittest.skipIf(torch is None, 'torch がありません')
     def test_flow_start_and_zero_time(self):
