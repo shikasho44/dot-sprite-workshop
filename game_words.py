@@ -1,6 +1,6 @@
 """Game words that the general translation model often gets wrong.
 
-A prompt made only of these words is translated here. Any other prompt goes to the model as it is.
+A prompt made only of these words is translated here. Everything else goes to the model.
 """
 import re
 import unicodedata
@@ -228,6 +228,9 @@ gift box: プレゼント プレゼント箱 贈り物
 chair: 椅子 いす イス
 table: 机 テーブル
 bed: ベッド
+RPG icon style: RPGのアイコン風 RPGアイコン風 RPG風 ゲームのアイコン風
+pixel art style: ドット絵風 ドット絵
+cute style: かわいい感じ かわいく
 magic circle: 魔法陣
 portal: ポータル ワープゲート
 '''
@@ -299,7 +302,8 @@ _JOINS = (
     (r'を(?:持った|持つ|持っている|もった)', '{1} holding {0}'),
     (r'を(?:かぶった|かぶっている|着た|着ている|つけた|身につけた)', '{1} wearing {0}'),
     (r'に(?:乗った|乗っている|のった)', '{1} riding {0}'),
-    (r'(?:と|、)', '{0} and {1}'),
+    (r'、', '{0}, {1}'),
+    (r'と', '{0} and {1}'),
 )
 
 
@@ -330,3 +334,13 @@ def translate(prompt):
     """Return English when every word is known, otherwise None."""
     text = unicodedata.normalize('NFKC', prompt).strip().rstrip('。.!！ ')
     return _phrase(text) if len(text) <= 40 else None
+
+
+def split(prompt):
+    """Return the parts of a prompt and the English for each known part."""
+    if known := translate(prompt):
+        return [prompt], [known]
+    parts = [part.strip() for part in re.split('[、,，。]', prompt) if part.strip()]
+    words = [translate(part) for part in parts]
+    # Without a known part, the model does better with the whole sentence.
+    return (parts, words) if any(words) else ([prompt], [None])

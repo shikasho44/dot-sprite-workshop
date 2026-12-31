@@ -20,15 +20,15 @@ The interface follows your browser language on first launch. Choose **English** 
 
 Choose **From text**, enter a short description such as “gold key with a blue gem”, and select **Generate 4 candidates**. Use pixelart-50m for 32 × 32 sprites or UbaNova-16 for 16 × 16. **Compare both models** gives you four candidates per model from the same English prompt.
 
-- **Japanese prompts** are translated locally. Edit the English prompt above the candidates and choose **Regenerate with this translation** if a detail was lost.
+- **Japanese prompts** are translated locally. Common game words come from a built-in glossary. Edit the English prompt above the candidates and choose **Regenerate with this translation** if a detail was lost.
 - **Set a seed** to reuse the same starting number. Leave it blank for a new seed each time. On a pixelart-50m candidate, choose **Make variations** to explore similar results.
 - **Batch generate** accepts up to 30 subjects, one per line. Add an optional shared description, then select the candidates to export.
-- **From an image** works best with transparent PNGs or plain backgrounds. Choose **Create converted sample** to keep the original shape and colors. Adjust size, padding, palette and outline under **Finish**. Try 48 or 64 px to preserve faces and small patterns.
+- **From an image** works best with transparent PNGs or plain backgrounds. Choose **Create converted sample** to keep the original shape and colors. Adjust size, padding, palette and outline under **Finish**. If white details disappear, set the background to **Remove outside only**. Try 48 or 64 px to preserve faces and small patterns.
 - **Save scale** enlarges each pixel without blurring it. Use **Save PNG**, **Save all as ZIP** or **Save as one sheet**. Studio always receives the original resolution.
 
 ## Animate and edit
 
-Choose **Animate a selection** on a candidate or **Animate a PNG** for a still PNG up to 128 × 128 px and 256 KB. Paint the area that should move, including space around it. You can also move with the arrow keys and select with Space. Pick an effect, adjust the frame count and speed, and preview the loop. Save a GIF, APNG, sprite sheet or ZIP.
+Choose **Animate a selection** on a candidate or **Animate a PNG** for a still PNG up to 128 × 128 px and 256 KB. Paint the area that should move, including space around it. You can also move with the arrow keys and select with Space. Pick one of eight effects (ripple, fire, wind, sparkle, glow, float, breathe and shake), adjust the strength, frame count and speed, and preview the loop. Save a GIF, APNG, sprite sheet or ZIP.
 
 Use **Send to Studio** for a single sprite or **Open frames in Studio** to transfer an animation and its frame rate. In the bundled Pixel Motion Studio, choose **Send selected frame to Dot Sprite Workshop** to bring a frame back as an image input. Use the Studio opened from Workshop for these transfers.
 

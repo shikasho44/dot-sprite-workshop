@@ -15,7 +15,9 @@ const batchMode = (() => {
     if (!titles.length || titles.length > 30) throw new Error(t('batch.range'));
     const suffix = common.value.trim();
     return titles.map((title, index) => {
-      const prompt = suffix ? `${title} ${suffix}` : title;
+      // The translator reads the subject and the shared description separately.
+      const comma = /[\u3040-\u30ff\u3400-\u9fff]/.test(title + suffix) ? '\u3001' : ', ';
+      const prompt = suffix ? title + comma + suffix : title;
       if ([...prompt].length > 200) {
         throw new Error(t('batch.long', {index: index + 1}));
       }

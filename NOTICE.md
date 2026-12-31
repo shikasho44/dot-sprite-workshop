@@ -2,9 +2,9 @@
 
 **English summary**
 
-Dot Sprite Workshop can be used for personal and commercial projects. Check that you have the rights to your input materials and review each component’s license in the table below. The treasure chest is included as an example. The preset palettes contain color values only, including Lexaloffle’s PICO-8 colors, GrafxKid’s Sweetie 16 and a four-shade green palette. Setup downloads model weights and code from the revisions listed in `setup_models.py` and checks the weights against SHA-256 hashes.
+Dot Sprite Workshop can be used for personal and commercial projects. Check that you have the rights to your input materials and review each component’s license in the table below. The treasure chest and the other images in `samples/` are included as examples of the app’s features. The preset palettes contain color values only, including Lexaloffle’s PICO-8 colors, GrafxKid’s Sweetie 16 and a four-shade green palette. Setup downloads model weights and code from the revisions listed in `setup_models.py` and checks the weights against SHA-256 hashes.
 
-ドット絵工房の配布版は、個人の制作にも商用の制作にも利用できます。入力に使う素材の権利と、各配布元のライセンスはそれぞれ確認してください。同梱の宝箱は操作見本として収録しています。
+ドット絵工房の配布版は、個人の制作にも商用の制作にも利用できます。入力に使う素材の権利と、各配布元のライセンスはそれぞれ確認してください。同梱の宝箱と `samples/` の見本画像（ペンギン・焚き火・宝石・おばけ・素材シート）は、操作見本として収録しています。
 
 | 構成 | 取得先・ライセンス |
 | --- | --- |

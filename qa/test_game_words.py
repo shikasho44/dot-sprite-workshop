@@ -25,6 +25,15 @@ class GameWords(unittest.TestCase):
             with self.subTest(prompt):
                 self.assertIsNone(game_words.translate(prompt))
 
+    def test_splits_a_shared_description(self):
+        self.assertEqual(game_words.split('赤い薬瓶、RPGのアイコン風'), (['赤い薬瓶、RPGのアイコン風'], ['red potion bottle, RPG icon style']))
+        self.assertEqual(game_words.split('盾、夕焼けの空'), (['盾', '夕焼けの空'], ['shield', None]))
+        self.assertEqual(game_words.split('公園、夕焼けの空'), (['公園、夕焼けの空'], [None]))
+        self.assertEqual(game_words.split('盾, front view'), (['盾', 'front view'], ['shield', None]))
+
+    def test_never_gives_up_on_long_input(self):
+        self.assertEqual(game_words.split('剣' + 'の剣' * 100)[1], [None])
+
 
 if __name__ == '__main__':
     unittest.main()

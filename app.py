@@ -89,10 +89,15 @@ class Generators:
             return english, english, 0
         if not JAPANESE.search(prompt):
             return prompt, None, 0
-        if known := game_words.translate(prompt):
-            return known, known, 0
-        require_models(['translation'])
         started = perf_counter()
+        parts, words = game_words.split(prompt)
+        translated = ', '.join(word or self.translate_model(part, torch) for part, word in zip(parts, words))
+        return translated, translated, perf_counter() - started
+
+    def translate_model(self, prompt, torch):
+        if not JAPANESE.search(prompt):
+            return prompt
+        require_models(['translation'])
         if self.translator is None:
             from transformers import MarianMTModel, MarianTokenizer
 
@@ -104,10 +109,10 @@ class Generators:
         with torch.inference_mode():
             output = model.generate(**tokens, max_new_tokens=128)
         translated = tokenizer.decode(output[0], skip_special_tokens=True).strip().rstrip('.。')
-        translated = re.sub(r'^(?:a|an|the)\s+', '', translated, flags=re.IGNORECASE)
+        translated = re.sub(r"^(?:(?:it's|it is|this is|there's|there is)\s+)?(?:(?:a|an|the)\s+)?", '', translated, flags=re.IGNORECASE)
         if not translated or JAPANESE.search(translated):
             raise MessageError('error.translate')
-        return translated, translated, perf_counter() - started
+        return translated
 
     def load_pixelart(self, torch):
         from safetensors.torch import load_file
