@@ -47,17 +47,55 @@ function Find-WorkshopPython {
     }
 }
 
-function Receive-PythonPackage($Url, $Destination) {
+# Continues a partly downloaded file, so a dropped connection does not start over.
+function Receive-PythonPackage($Url, $Destination, [long]$Size) {
     $previous = [Net.ServicePointManager]::SecurityProtocol
-    $client = [Net.WebClient]::new()
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $client.Proxy = [Net.WebRequest]::DefaultWebProxy
-        $client.DownloadFile($Url, $Destination)
-    } finally {
-        $client.Dispose()
-        [Net.ServicePointManager]::SecurityProtocol = $previous
-    }
+        for ($attempt = 1; ; $attempt++) {
+            $response = $source = $file = $null
+            try {
+                $file = [IO.File]::Open($Destination, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write)
+                if ($file.Length -gt $Size) { $file.SetLength(0) }
+                if ($file.Length -eq $Size) { return }
+                $request = [Net.WebRequest]::Create($Url)
+                $request.Proxy = [Net.WebRequest]::DefaultWebProxy
+                $request.Timeout = $request.ReadWriteTimeout = 30000
+                if ($file.Length) { $request.AddRange($file.Length) }
+                $response = $request.GetResponse()
+                # A server that ignores the range sends the whole file again.
+                if ([int]$response.StatusCode -ne 206) { $file.SetLength(0) }
+                [void]$file.Seek(0, [IO.SeekOrigin]::End)
+                $source = $response.GetResponseStream()
+                $buffer = New-Object byte[] 65536
+                $shown = [Math]::Floor($file.Length / $Size * 10)
+                while (($read = $source.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $file.Write($buffer, 0, $read)
+                    $step = [Math]::Floor($file.Length / $Size * 10)
+                    if ($step -gt $shown) {
+                        $shown = $step
+                        Write-Host ('  {0:N1} / {1:N1} MB' -f ($file.Length / 1MB), ($Size / 1MB))
+                    }
+                }
+                if ($file.Length -ge $Size) { return }
+                throw [IO.IOException]::new('The connection closed early.')
+            } catch {
+                if ($attempt -ge 5) { throw }
+                Write-SetupMessage "通信が途切れました。続きから取得します。（$attempt / 5回目）"
+                Start-Sleep -Seconds 2
+            } finally {
+                foreach ($stream in $source, $response, $file) { if ($stream) { $stream.Dispose() } }
+            }
+        }
+    } finally { [Net.ServicePointManager]::SecurityProtocol = $previous }
+}
+
+# Get-FileHash is missing when PowerShell 7 starts Windows PowerShell and passes on its module path.
+function Get-Sha256([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    $file = [IO.File]::OpenRead($Path)
+    try { return -join ($algorithm.ComputeHash($file) | ForEach-Object { $_.ToString('x2') }) }
+    finally { $file.Dispose(); $algorithm.Dispose() }
 }
 
 function Remove-PythonStage([string]$Stage) {
@@ -81,17 +119,19 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
     $target = Join-Path $pythonHome 'python-3.12.10'
     $part = "$target.part"
     $stage = "$target.staging"
+    $done = $false
     $lock = [IO.FileStream]::new("$target.lock", [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose)
     try {
         if (Test-WorkshopPython "$target\tools\python.exe" -Base) { return "$target\tools\python.exe" }
         Remove-PythonStage $stage
         if (!(Test-Path -LiteralPath $part -PathType Leaf) -or (Get-Item -LiteralPath $part).Length -ne [long]$spec.size) {
             Write-SetupMessage 'Python 3.12.10 を取得しています。'
-            & $Fetch $spec.url $part
+            & $Fetch $spec.url $part ([long]$spec.size)
         }
         Write-SetupMessage 'PythonのサイズとSHA-256を確認しています。'
         if ((Get-Item -LiteralPath $part).Length -ne [long]$spec.size -or
-            (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash -ne $spec.sha256) {
+            (Get-Sha256 $part) -ne $spec.sha256) {
+            [IO.File]::Delete($part)
             throw 'PythonのサイズまたはSHA-256が一致しません。通信環境を確認し、もう一度実行してください。'
         }
         Write-SetupMessage 'Pythonを展開しています。'
@@ -104,10 +144,12 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
             [IO.Directory]::Move($target, "$target.broken-$(Get-Date -Format yyyyMMdd-HHmmss-fff)")
         }
         [IO.Directory]::Move($stage, $target)
+        $done = $true
         return "$target\tools\python.exe"
     } finally {
         try {
-            if (Test-Path -LiteralPath $part -PathType Leaf) { Remove-Item -LiteralPath $part -Force }
+            # Keep an unfinished download for the next run.
+            if ($done -and (Test-Path -LiteralPath $part -PathType Leaf)) { Remove-Item -LiteralPath $part -Force }
             Remove-PythonStage $stage
         } finally { $lock.Dispose() }
     }

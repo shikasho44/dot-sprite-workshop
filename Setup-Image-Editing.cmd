@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem PowerShell 7 passes on a module path that Windows PowerShell cannot use.
+set "PSModulePath="
 cd /d "%~dp0" || exit /b 1
 if exist "Local-Settings.cmd" call "Local-Settings.cmd"
 if not defined SPRITE_VENV set "SPRITE_VENV=%LOCALAPPDATA%\DotSpriteWorkshop\venv-v1"

@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+rem PowerShell 7 passes on a module path that Windows PowerShell cannot use.
+set "PSModulePath="
 cd /d "%~dp0"
 chcp 65001 >nul
 if exist "Local-Settings.cmd" call "Local-Settings.cmd"
