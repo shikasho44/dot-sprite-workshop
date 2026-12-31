@@ -97,7 +97,7 @@ h2 { font-size: 1.3rem; }
 .preview { display: grid; place-items: center; min-height: 144px; aspect-ratio: 1.57; background: repeating-conic-gradient(var(--checker-a) 0% 25%, var(--checker-b) 0% 50%) 0 0 / 24px 24px; }
 .preview img { image-rendering: pixelated; width: min(68%, 128px); height: auto; aspect-ratio: 1; }
 figcaption { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 10px; font-size: .78rem; }
-figcaption span { color: var(--muted); font-family: var(--font-detail); }
+figcaption span { color: var(--muted); font-family: var(--font-detail); white-space: nowrap; }
 figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
 .tile-actions, .motion-actions, .motion-options, .masthead-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .masthead-actions a { padding: 6px 9px; font-size: .88rem; color: var(--accent); }
