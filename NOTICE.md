@@ -11,7 +11,7 @@
 | FLUX.2 Klein 4B FP8 | [Black Forest Labs・Apache-2.0](https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8) |
 | 画像編集用エンコーダー・VAE | [Comfy-Org配布・Apache-2.0](https://huggingface.co/Comfy-Org/Flux-2-Klein-4B) |
 | ComfyUI推論ライブラリ | [上流のライセンス](https://github.com/Comfy-Org/ComfyUI/blob/8ff6dc384ba5c410266b40e137799e049459d4f2/LICENSE) |
-| Pixel Motion Studio | [公式の利用条件](https://fourthplace43.com/tools/pixel-motion-studio/terms.html)・[ブラウザ版の第三者ライセンス](studio/LICENSES.txt)・[CLIのMITライセンス](studio/cli/LICENSE)・[CLIの第三者ライセンス](studio/cli/THIRD-PARTY-LICENSES.txt) |
+| Pixel Motion Studio | [公式の利用条件](https://fourthplace43.com/tools/pixel-motion-studio/terms.html)・[ブラウザ版の第三者ライセンス](studio/LICENSES.txt) |
 
 同梱の決まった配色は色の並びだけを収録しています。PICO-8 は Lexaloffle Games の PICO-8 の16色、Sweetie 16 は GrafxKid 作の16色（Lospec で公開）、ゲームボーイ風は一般に使われる緑4色です。
 

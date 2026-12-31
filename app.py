@@ -223,6 +223,7 @@ PAGES = {
     '/pixel-tools.js': (HERE / 'pixel-tools.js', 'text/javascript; charset=utf-8'),
     '/style.css': (HERE / 'style.css', 'text/css; charset=utf-8'),
     '/app.js': (HERE / 'app.js', 'text/javascript; charset=utf-8'),
+    '/motion-tools.js': (HERE / 'motion-tools.js', 'text/javascript; charset=utf-8'),
     '/motion.js': (HERE / 'motion.js', 'text/javascript; charset=utf-8'),
     '/handoff.js': (HERE / 'handoff.js', 'text/javascript; charset=utf-8'),
     '/workshop-link.js': (HERE / 'workshop-link.js', 'text/javascript; charset=utf-8'),
@@ -264,7 +265,6 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == '/projects' or self.path.startswith('/projects/'):
             self.get_projects()
         elif self.path == '/capabilities':
-            from motion import studio_cli
             from reference import editing_available
 
             image_edit = editing_available()
@@ -272,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
                 import torch
 
                 image_edit = torch.cuda.is_available()
-            self.send_json(200, {'image_edit': image_edit, 'studio_cli': studio_cli() is not None,
+            self.send_json(200, {'image_edit': image_edit,
                                  'models': model_status(), 'repair_hint': REPAIR_HINT})
         elif self.path.startswith('/studio/'):
             from studio_mount import studio_asset
@@ -299,9 +299,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed_host() or self.headers.get('Origin', f'http://{self.headers.get("Host")}') != f'http://{self.headers.get("Host")}':
             self.send_error(403)
-            return
-        if self.path in {'/motion-preview', '/motion-export', '/motion-frames'}:
-            self.do_motion()
             return
         if self.path in {'/projects', '/projects/studio'}:
             self.post_projects()
@@ -412,34 +409,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(422, {'error': str(exc)})
         except (OSError, sqlite3.Error):
             self.send_json(500, {'error': '保存できません。dataフォルダの書き込み権限と空き容量を確認してください。'})
-
-    def do_motion(self):
-        from motion import frame_sequence, motion_frames, preview, studio_zip
-
-        try:
-            size = int(self.headers.get('Content-Length', '0'))
-            if self.headers.get_content_type() != 'application/json' or not 0 < size <= 104_000:
-                raise ValueError()
-            payload = json.loads(self.rfile.read(size))
-            if not isinstance(payload, dict):
-                raise ValueError()
-        except ValueError:
-            self.send_json(400, {'error': 'PNGと範囲指定を確認してください。'})
-            return
-        try:
-            frames = motion_frames(payload)
-            if self.path == '/motion-export':
-                data = studio_zip(frames)
-                self.send_data(200, data, 'application/zip', 'pixel-motion-studio.zip')
-            elif self.path == '/motion-frames':
-                self.send_json(200, frame_sequence(frames))
-            else:
-                self.send_json(200, preview(frames))
-        except ValueError as exc:
-            self.send_json(422, {'error': str(exc)})
-        except Exception as exc:
-            print(f'Motion failed: {exc}', file=sys.stderr, flush=True)
-            self.send_json(500, {'error': 'モーションを書き出せませんでした。起動ウィンドウを確認してください。'})
 
 
 def main():

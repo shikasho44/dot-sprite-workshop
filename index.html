@@ -9,6 +9,7 @@
   <script src="/pixel-tools.js" defer></script>
   <script src="/project-api.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/motion-tools.js" defer></script>
   <script src="/motion.js" defer></script>
   <script src="/handoff.js" defer></script>
   <script src="/project-panel.js" defer></script>
@@ -121,32 +122,64 @@
       <h2 id="motion-title">一部を動かす</h2>
       <button id="motion-close" type="button">閉じる</button>
     </div>
-    <label for="motion-input">元のPNG（縦横64pxまで）</label>
-    <input id="motion-input" type="file" accept=".png,image/png">
+    <div class="motion-file">
+      <label for="motion-input">元のPNG（縦横128pxまで・256 KBまで）</label>
+      <input id="motion-input" type="file" accept=".png,image/png">
+    </div>
     <fieldset id="motion-controls" disabled>
-      <div class="motion-options">
-        <label for="motion-effect">動き
-          <select id="motion-effect">
-            <option value="ripple">揺らぎ</option><option value="fire">炎</option><option value="wind">風</option>
-          </select>
+      <div class="motion-options motion-settings">
+        <label for="motion-effect">動き<select id="motion-effect"></select></label>
+        <label for="motion-strength">強さ
+          <select id="motion-strength"><option value="weak">弱い</option><option value="normal" selected>ふつう</option><option value="strong">強い</option></select>
         </label>
-        <label><input id="motion-erase" type="checkbox">消しゴム</label>
-        <button id="motion-auto" type="button">範囲の候補</button>
-        <button id="motion-clear" type="button">選択を消す</button>
+        <label for="motion-frames">コマ数
+          <select id="motion-frames"><option>4</option><option>6</option><option>8</option><option selected>10</option><option>12</option><option>16</option><option>24</option></select>
+        </label>
+        <label for="motion-fps">速さ（fps）
+          <select id="motion-fps"><option>4</option><option>6</option><option>8</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select>
+        </label>
       </div>
-      <p id="motion-help" class="hint">動かす絵と、その周りの動ける余白を塗ります。キーボードは矢印で移動、スペースで塗る・消す。</p>
-      <div class="motion-images">
-        <div><p>動かす範囲</p><div class="motion-board"><canvas id="motion-mask" tabindex="0" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help"></canvas></div></div>
-        <div><p>プレビュー</p><div class="motion-preview"><img id="motion-preview" width="256" height="256" alt="指定した範囲のモーション" hidden></div></div>
+      <div class="motion-options" role="group" aria-label="範囲の選び方">
+        <label class="mode"><input id="motion-paint" type="radio" name="motion-tool" value="paint" checked>塗る</label>
+        <label class="mode"><input id="motion-erase" type="radio" name="motion-tool" value="erase">消す</label>
+        <label class="mode"><input id="motion-similar" type="radio" name="motion-tool" value="similar">似た色をまとめて</label>
+        <label for="motion-size">太さ<select id="motion-size"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option></select></label>
+        <label for="motion-tolerance" hidden>細かさ<select id="motion-tolerance"><option value="8">細かく</option><option value="24" selected>ふつう</option><option value="56">ざっくり</option></select></label>
       </div>
       <div class="motion-actions">
-        <button id="motion-play" type="button">プレビューを作る</button>
-        <button id="motion-toggle" type="button" hidden>停止</button>
-        <button id="motion-export" type="button" disabled>Pixel Motion Studioで書き出す</button>
-        <button id="motion-send" type="button" disabled>連番をStudioで開く</button>
+        <button id="motion-auto" type="button">範囲の候補</button>
+        <button id="motion-grow" type="button">1px広げる</button>
+        <button id="motion-clear" type="button">選択を消す</button>
+        <button id="motion-undo" type="button" disabled>1つ戻す</button>
+      </div>
+      <p id="motion-help" class="hint">絵と動かす先の余白を塗ります。矢印キーで移動し、スペースキーで選べます。</p>
+      <div class="motion-images">
+        <div>
+          <p>動かす範囲</p>
+          <div class="motion-board"><canvas id="motion-mask" tabindex="-1" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help"></canvas></div>
+        </div>
+        <div>
+          <p>プレビュー <span id="motion-counter"></span></p>
+          <div class="motion-preview"><canvas id="motion-preview" aria-label="指定した範囲の動き"></canvas></div>
+          <div class="motion-actions">
+            <button id="motion-play" type="button" disabled>再生</button>
+            <button id="motion-step" type="button" disabled>コマ送り</button>
+            <label><input id="motion-original" type="checkbox">元の絵</label>
+          </div>
+        </div>
+      </div>
+      <p id="motion-status" class="hint" role="status"></p>
+      <div class="motion-actions motion-save">
+        <label for="motion-scale">保存の倍率
+          <select id="motion-scale"><option value="1">×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+        </label>
+        <button id="motion-gif" type="button" disabled>GIFで保存</button>
+        <button id="motion-apng" type="button" disabled>APNGで保存</button>
+        <button id="motion-sheet" type="button" disabled>コマのシートで保存</button>
+        <button id="motion-export" type="button" disabled>全部をZIPで保存</button>
+        <button id="motion-send" type="button" hidden disabled>連番をStudioで開く</button>
       </div>
     </fieldset>
-    <p id="motion-status" class="hint" role="status"></p>
   </dialog>
 </body>
 </html>

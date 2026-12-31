@@ -122,12 +122,16 @@ def save_studio(payload):
             (settings is not None and (not isinstance(settings, dict) or len(json.dumps(settings)) > 2000))):
         raise ValueError('Studioのコマと再生設定を確認してください。')
     if motion is not None:
-        if (not isinstance(motion, dict) or motion.get('effect') not in ('ripple', 'fire', 'wind') or
-                not isinstance(motion.get('image'), str) or len(motion['image']) > 100_000 or
-                not isinstance(motion.get('mask'), str) or not 1 <= len(motion['mask']) <= 4096 or
+        effects = ('ripple', 'fire', 'wind', 'float', 'sparkle', 'glow', 'breathe', 'shake')
+        if (not isinstance(motion, dict) or motion.get('effect') not in effects or
+                motion.get('strength', 'normal') not in ('weak', 'normal', 'strong') or
+                type(motion.get('frames', 10)) is not int or motion.get('frames', 10) not in (4, 6, 8, 10, 12, 16, 24) or
+                type(motion.get('fps', 10)) is not int or motion.get('fps', 10) not in (4, 6, 8, 10, 12, 15, 20) or
+                not isinstance(motion.get('image'), str) or not 1 <= len(motion['image']) <= 349_528 or
+                not isinstance(motion.get('mask'), str) or not 1 <= len(motion['mask']) <= 16_384 or
                 set(motion['mask']) - {'0', '1'}):
-            raise ValueError('保存するモーションの範囲を確認してください。')
-        motion = {key: motion[key] for key in ('effect', 'image', 'mask')}
+            raise ValueError('保存する動きの設定と範囲を確認してください。')
+        motion = {key: motion[key] for key in ('effect', 'image', 'mask', 'strength', 'frames', 'fps') if key in motion}
     for item in files:
         if (not isinstance(item, dict) or not isinstance(item.get('name'), str) or
                 not isinstance(item.get('data'), str) or not 1 <= len(item['name']) <= 100 or
