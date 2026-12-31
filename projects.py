@@ -66,7 +66,9 @@ def create_project(name):
 def list_history(project, before):
     with connection() as db:
         rows = db.execute('''
-            SELECT id, kind, label, created, has_motion FROM history
+            SELECT id, kind, label, created, has_motion,
+                   CASE WHEN kind = 'generation' THEN json_extract(data, '$.result.model') END AS model
+            FROM history
             WHERE project = ? AND (? IS NULL OR id < ?)
             ORDER BY id DESC LIMIT ?
         ''', (project, before, before, PAGE_SIZE + 1)).fetchall()
@@ -98,14 +100,39 @@ def save_entry(project, kind, label, payload):
     return entry
 
 
-def save_generation(project, prompt, result, original=None):
+def edit_entry(entry, statement, params):
+    with connection() as db:
+        row = db.execute(statement, (*params, entry)).fetchone()
+        if row is None:
+            return False
+        db.execute('UPDATE projects SET updated = ? WHERE id = ?', (now(), row['project']))
+        return True
+
+
+def rename_entry(entry, label):
+    if not isinstance(label, str) or not 1 <= len(label.strip()) <= 120:
+        raise ValueError('履歴の名前は1〜120文字で入力してください。')
+    return edit_entry(entry, 'UPDATE history SET label = ? WHERE id = ? RETURNING project', (label.strip(),))
+
+
+def delete_entry(entry):
+    return edit_entry(entry, 'DELETE FROM history WHERE id = ? RETURNING project', ())
+
+
+def save_generation(project, prompt, result, original=None, batch=None):
     label = prompt or '画像から変換見本'
     model = {'compare': '2モデル比較', 'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16'}.get(result['model'])
     if model:
         label += ' · ' + model
     if result.get('translation_edited'):
         label += ' · 英訳を手直し'
-    return save_entry(project, 'generation', label, {'prompt': prompt, 'result': result, 'input': original})
+    if result.get('variation'):
+        label += ' · 似た別案'
+    payload = {'prompt': prompt, 'result': result, 'input': original}
+    if batch:
+        label = '[まとめ] ' + label
+        payload['batch'] = batch.strip()
+    return save_entry(project, 'generation', label, payload)
 
 
 def save_studio(payload):

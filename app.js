@@ -1,4 +1,14 @@
+'use strict';
 const form = document.querySelector('#generator');
+const seedField = document.querySelector('#seed');
+const seedOptions = document.querySelector('#seed-options');
+const resultSeed = document.querySelector('#result-seed');
+const resultOptions = document.querySelector('#result-options');
+const closeness = document.querySelector('#closeness');
+const closenessField = document.querySelector('#closeness-field');
+const variationSource = document.querySelector('#variation-source');
+const variationBack = document.querySelector('#variation-back');
+const disconnected = '接続が切れました。起動ウィンドウを確認してください。';
 const promptField = document.querySelector('#prompt');
 const submit = document.querySelector('#submit');
 const status = document.querySelector('#status');
@@ -20,8 +30,7 @@ let imageEdit = false;
 // null until /capabilities answers. Older servers do not report models; treat them as installed.
 let installed = null;
 let repairHint = '';
-// The request the shown translation came from, so a corrected translation reuses it.
-let translationSource = null;
+let currentView = null;
 const workshopCapabilities = fetch('/capabilities')
   .then(response => response.ok ? response.json() : {})
   .catch(() => ({}));
@@ -46,8 +55,25 @@ function modelName(model) {
   return model === 'ubanova-16' ? 'UbaNova-16' : 'pixelart-50m';
 }
 
-function batchTiles(batch) {
-  return makeTiles(batch.images.map(image => 'data:image/png;base64,' + image), `${batch.model}-${batch.seed}`);
+function canVary(batch) {
+  return batch.model === 'pixelart-50m' && batch.size === 32;
+}
+
+function batchTiles(batch, data, prompt, prefix = `${batch.model}-${batch.seed}`) {
+  const nodes = makeTiles(batch.images.map(image => 'data:image/png;base64,' + image), prefix);
+  if (canVary(batch)) nodes.forEach((node, index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '似た別案';
+    button.dataset.generates = '';
+    button.disabled = submit.disabled;
+    button.addEventListener('click', () => {
+      const input = {data: batch.images[index], candidate: index + 1, parent: data.history_id};
+      runVariation(data, prompt, input, closeness.value, currentView);
+    });
+    node.querySelector('.tile-actions').append(button);
+  });
+  return nodes;
 }
 
 function batchDetails(batch) {
@@ -69,7 +95,7 @@ function resultGroup(name, details, items) {
   return group;
 }
 
-function showBatches(data) {
+function showBatches(data, prompt) {
   if (data.model === 'reference') {
     showReference(data);
     return;
@@ -78,12 +104,12 @@ function showBatches(data) {
   const edited = data.translation_edited ? ' · 英訳を手直し' : '';
   results.className = comparing ? 'comparison' : 'tiles';
   if (!comparing) {
-    results.replaceChildren(...batchTiles(data));
+    results.replaceChildren(...batchTiles(data, data, prompt));
     status.textContent = `${modelName(data.model)} · ${batchDetails(data)}${edited}`;
     return;
   }
   results.replaceChildren(...data.batches.map(batch => {
-    const group = resultGroup(modelName(batch.model), batchDetails(batch), batchTiles(batch));
+    const group = resultGroup(modelName(batch.model), batchDetails(batch), batchTiles(batch, data, prompt));
     group.dataset.model = batch.model;
     return group;
   }));
@@ -129,28 +155,92 @@ function setReferenceFile(file) {
   referenceInput.dispatchEvent(new Event('change', {bubbles: true}));
 }
 
-function showGeneration(data, prompt) {
-  showBatches(data);
-  applySaveScale();
-  translationText.value = data.translation || '';
-  translation.hidden = !data.translation;
-  translationSource = data.translation ? {prompt} : null;
+function seedControl(seed, use) {
+  const row = document.createElement('div');
+  row.className = 'seed-control';
+  row.append(`番号 ${seed}`);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'この番号を使う';
+  button.addEventListener('click', () => {
+    use();
+    seedField.value = String(seed);
+    seedOptions.open = true;
+    seedField.focus();
+  });
+  row.append(button);
+  return row;
 }
 
-function restoreGeneration(saved) {
+function selectSource(model, prompt) {
+  const reference = model === 'reference';
+  document.querySelector(reference ? 'input[value="reference"]' : 'input[value="text"]').checked = true;
+  if (!reference) document.querySelector('input[name="model"][value="' + CSS.escape(model) + '"]').checked = true;
+  promptField.value = prompt;
+  syncGenerator();
+}
+
+function showGeneration(data, prompt, input = null, previous = null) {
+  currentView = {data, prompt, input, previous};
+  batchMode.setVisible(false);
+  showBatches(data, prompt);
+  applySaveScale();
+  const batches = data.batches || [data];
+  resultSeed.replaceChildren();
+  if (data.model !== 'reference' || data.images.length) {
+    resultSeed.append(seedControl(batches[0].seed, () => {
+      if (seedOptions.hidden) selectSource(data.model, prompt);
+    }));
+  }
+  closenessField.hidden = !batches.some(canVary);
+  resultOptions.hidden = !resultSeed.childElementCount && closenessField.hidden;
+  variationSource.hidden = !data.variation || !input;
+  if (!variationSource.hidden) {
+    variationSource.querySelector('img').src = 'data:image/png;base64,' + input.data;
+    variationSource.querySelector('strong').textContent = input.candidate
+      ? `候補 ${String(input.candidate).padStart(2, '0')} に似た別案` : '元の絵に似た別案';
+    variationBack.hidden = !previous && !input.parent;
+    closeness.value = data.variation.closeness;
+  }
+  translationText.value = data.translation || '';
+  translationText.setCustomValidity('');
+  translation.hidden = !data.translation;
+}
+
+variationBack.addEventListener('click', async () => {
+  if (submit.disabled) return;
+  const {previous, input} = currentView;
+  status.classList.remove('error');
+  if (previous?.groups) {
+    batchMode.show(previous);
+  } else if (previous) {
+    showGeneration(previous.data, previous.prompt, previous.input, previous.previous);
+  } else {
+    setBusy(true);
+    try {
+      const stored = await projectAPI.entry(input.parent);
+      const parent = stored.data.result;
+      const batches = parent?.batches || [parent];
+      if (!batches.some(batch => batch?.images?.includes(input.data))) throw new Error('元の候補が見つかりません。');
+      restoreGeneration(stored.data, stored.id);
+    } catch (error) { generationError(error); }
+    finally { setBusy(false); }
+  }
+  document.querySelector('#results-title').focus();
+});
+
+function restoreGeneration(saved, id) {
   const data = saved.result;
   const reference = data.model === 'reference';
-  document.querySelector(reference ? 'input[value="reference"]' : 'input[value="text"]').checked = true;
-  if (!reference) document.querySelector('input[name="model"][value="' + CSS.escape(data.model) + '"]').checked = true;
+  data.history_id = id;
   referenceInput.value = '';
   if (reference && saved.input?.data) {
     const file = projectAPI.files([{data: saved.input.data, name: saved.input.name || 'reference.png'}])[0];
     setReferenceFile(file);
   }
-  promptField.value = saved.prompt || '';
+  selectSource(data.model, saved.prompt || '');
   status.classList.remove('error');
-  syncGenerator();
-  showGeneration(data, saved.prompt || '');
+  showGeneration(data, saved.prompt || '', saved.input);
 }
 
 results.replaceChildren(...makeTiles(Array.from({length: 4}, (_, i) => `/sample/${i + 1}.png`), 'sample-chest'));
@@ -224,10 +314,11 @@ async function loadedImage(image) {
   return image;
 }
 
-async function applySaveScale() {
-  const revision = ++scaleRevision;
+async function applySaveScale(container = results) {
+  const revision = container === results ? ++scaleRevision : scaleRevision;
   const factor = scaleFactorForSave();
-  for (const node of results.querySelectorAll('.tile')) {
+  for (const node of container.querySelectorAll('.tile')) {
+    if (revision !== scaleRevision) return;
     const image = node.querySelector('img');
     const link = node.querySelector('a[download]');
     if (factor === 1) { link.href = image.src; continue; }
@@ -237,17 +328,17 @@ async function applySaveScale() {
     } catch { link.href = image.src; }
   }
 }
-saveScale.addEventListener('change', applySaveScale);
+saveScale.addEventListener('change', () => applySaveScale());
 
 function shownTiles() {
-  return [...results.querySelectorAll('.tile')].map(node => ({
+  const selector = currentView?.groups ? '.tile:has(input:checked)' : '.tile';
+  return [...results.querySelectorAll(selector)].map(node => ({
     image: node.querySelector('img'), name: node.querySelector('a[download]').download,
   }));
 }
 
-function bundleName(tiles, suffix) {
-  const factor = scaleFactorForSave();
-  const base = tiles[0].name.replace(/-\d+\.png$/, '') || 'dot-sprites';
+function bundleName(tiles, suffix, factor) {
+  const base = currentView?.groups ? 'dot-sprites' : tiles[0].name.replace(/-\d+\.png$/, '') || 'dot-sprites';
   return `${base}${factor > 1 ? '-x' + factor : ''}${suffix}`;
 }
 
@@ -257,15 +348,16 @@ saveZip.addEventListener('click', async () => {
   saveZip.disabled = true;
   try {
     const factor = scaleFactorForSave();
+    const filename = bundleName(tiles, '.zip', factor);
     const entries = [];
     for (const {image, name} of tiles) {
       entries.push({name, blob: await PixelTools.toBlob(PixelTools.scaled(await loadedImage(image), factor))});
     }
-    PixelTools.download(await PixelTools.makeZip(entries), bundleName(tiles, '.zip'));
+    PixelTools.download(await PixelTools.makeZip(entries), filename);
   } catch (error) {
     status.classList.add('error');
     status.textContent = error.message || 'ZIPを作れませんでした。';
-  } finally { saveZip.disabled = false; }
+  } finally { saveZip.disabled = false; batchMode.updateSelection(); }
 });
 
 saveSheet.addEventListener('click', async () => {
@@ -273,14 +365,16 @@ saveSheet.addEventListener('click', async () => {
   if (!tiles.length) return;
   saveSheet.disabled = true;
   try {
+    const factor = scaleFactorForSave();
+    const filename = bundleName(tiles, '-sheet.png', factor);
     const images = await Promise.all(tiles.map(tile => loadedImage(tile.image)));
     const columns = images.length <= 5 ? images.length : 4;
-    const sheet = PixelTools.packSheet(images, columns, scaleFactorForSave());
-    PixelTools.download(await PixelTools.toBlob(sheet), bundleName(tiles, '-sheet.png'));
+    const sheet = PixelTools.packSheet(images, columns, factor);
+    PixelTools.download(await PixelTools.toBlob(sheet), filename);
   } catch (error) {
     status.classList.add('error');
     status.textContent = error.message || 'シートを作れませんでした。';
-  } finally { saveSheet.disabled = false; }
+  } finally { saveSheet.disabled = false; batchMode.updateSelection(); }
 });
 
 function modelAvailable(value) {
@@ -289,11 +383,13 @@ function modelAvailable(value) {
 }
 
 function syncModels() {
+  const batch = form.elements.mode.value === 'batch';
   const radios = [...document.querySelectorAll('input[name="model"]')];
   for (const radio of radios) {
     const available = modelAvailable(radio.value);
-    radio.disabled = !available;
+    radio.disabled = !available || (batch && radio.value === 'compare');
     const label = radio.closest('.model');
+    label.hidden = batch && radio.value === 'compare';
     let badge = label.querySelector('.missing');
     if (!available && !badge) {
       badge = document.createElement('em');
@@ -334,18 +430,22 @@ function syncGenerator() {
   syncModels();
   const values = new FormData(form);
   const imageMode = values.get('mode') === 'reference';
+  const batch = values.get('mode') === 'batch';
   const previewOnly = imageMode && !imageEdit;
   referenceFields.hidden = !imageMode;
   referenceInput.required = imageMode;
   textModels.hidden = imageMode;
-  textExamples.hidden = imageMode;
+  textExamples.hidden = imageMode || batch;
+  document.querySelector('#batch-fields').hidden = !batch;
+  document.querySelector('#batch-topics').required = batch;
+  seedOptions.hidden = seedField.disabled = batch || previewOnly;
   document.querySelector('#reference-setup').hidden = !previewOnly;
-  document.querySelector('#prompt-hint').hidden = previewOnly;
-  promptLabel.hidden = promptField.hidden = previewOnly;
-  promptField.required = !previewOnly;
+  document.querySelector('#prompt-hint').hidden = previewOnly || batch;
+  promptLabel.hidden = promptField.hidden = previewOnly || batch;
+  promptField.required = !promptField.hidden;
   promptLabel.textContent = imageMode ? '画像に加えたい変更' : '描きたいもの';
   promptField.placeholder = imageMode ? '例　金色に…' : '例　金色の鍵…';
-  submit.textContent = imageMode ? (previewOnly ? '変換見本を作る' : '見本と4案を生成')
+  submit.textContent = batch ? 'まとめて作る' : imageMode ? (previewOnly ? '変換見本を作る' : '見本と4案を生成')
     : (values.get('model') === 'compare' ? '各4案を生成' : '4案を生成');
   if (!imageMode && textGenerationBlocked()) submit.textContent = 'モデルを入れると生成できます';
 }
@@ -362,6 +462,7 @@ form.addEventListener('change', event => {
   }
 });
 referenceInput.addEventListener('change', () => { referenceError.textContent = ''; });
+seedField.addEventListener('invalid', () => { seedOptions.open = true; });
 
 for (const example of document.querySelectorAll('[data-prompt]')) {
   example.addEventListener('click', () => {
@@ -373,21 +474,78 @@ for (const example of document.querySelectorAll('[data-prompt]')) {
 function setBusy(busy) {
   submit.disabled = busy;
   translationRetry.disabled = busy;
+  for (const button of document.querySelectorAll('[data-generates], #project-history button')) button.disabled = busy;
   results.setAttribute('aria-busy', String(busy));
+}
+
+function generationError(error) {
+  status.classList.add('error');
+  status.textContent = error instanceof TypeError ? disconnected : error.message;
+}
+
+function requestedSeed() {
+  if (!seedField.disabled && seedField.value !== '') return seedField.valueAsNumber;
+}
+
+async function requestGeneration(endpoint, request, input = null, previous = null) {
+  setBusy(true);
+  status.classList.remove('error');
+  try {
+    await projectReady;
+    const project = activeProject();
+    if (project) request.project = project;
+    const data = await projectAPI.request(endpoint, request);
+    showGeneration(data, request.prompt, input, previous);
+    if (data.history_id && activeProject() === project) await showHistory();
+    if (data.history_error) projectStatus.textContent = data.history_error;
+  } catch (error) { generationError(error); }
+  finally { setBusy(false); }
+}
+
+async function runVariation(data, prompt, input, distance, previous) {
+  if (submit.disabled) return;
+  if (!seedField.reportValidity()) return;
+  status.textContent = '似た別案を4案作っています…';
+  document.querySelector('#results-title').focus();
+  await requestGeneration('/generate-variation', {
+    prompt, english: data.translation || undefined, translation_edited: !!data.translation_edited,
+    image: input.data, candidate: input.candidate, parent: input.parent, closeness: distance,
+    seed: requestedSeed(),
+  }, input, previous);
+}
+
+async function repeatGeneration(saved) {
+  const {result, prompt, input} = saved;
+  selectSource(result.model, prompt);
+  seedField.value = '';
+  if (result.variation) return runVariation(result, prompt, input, result.variation.closeness, null);
+  status.textContent = '同じ指示で作り直しています…';
+  await requestGeneration('/generate', {
+    model: result.model, prompt, english: result.translation_edited ? result.translation : undefined,
+  });
 }
 
 async function runGeneration(english = null) {
   if (submit.disabled) return;
+  if (english !== null) {
+    const {data, prompt, previous, input} = currentView;
+    selectSource(data.model, prompt);
+    if (!seedField.reportValidity()) return;
+    if (data.variation) {
+      return runVariation({...data, translation: english, translation_edited: true},
+        prompt, input, data.variation.closeness, previous);
+    }
+  }
   const values = new FormData(form);
   const isReference = values.get('mode') === 'reference';
   const previewOnly = isReference && !imageEdit;
-  if (english !== null) promptField.value = translationSource.prompt;
   const prompt = promptField.value.trim();
   if (!isReference && textGenerationBlocked()) {
     status.classList.add('error');
     status.textContent = modelNotice.textContent || 'モデルを選んでください。';
     return;
   }
+  if (values.get('mode') === 'batch') return batchMode.start(values.get('model'));
   if (!previewOnly && !prompt) {
     promptField.value = '';
     promptField.reportValidity();
@@ -411,33 +569,28 @@ async function runGeneration(english = null) {
       return;
     }
   }
-  setBusy(true);
   status.classList.remove('error');
   status.textContent = english !== null ? '直した英訳で作り直しています…'
     : isReference ? (previewOnly ? '変換見本を作成中…' : '画像をもとに4案を生成中…')
       : '処理中… 初回はモデルを読み込みます';
-  try {
-    await projectReady;
-    const project = activeProject();
-    const request = isReference ? {prompt, image: await referenceData(file), image_name: file.name, finish}
-      : {model: values.get('model'), prompt};
-    if (english !== null && !previewOnly) request.english = english;
-    if (project) request.project = project;
-    const endpoint = isReference ? (previewOnly ? '/reference-preview' : '/generate-from-image') : '/generate';
-    const response = await fetch(endpoint, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    showGeneration(data, prompt);
-    if (data.history_id && activeProject() === project) await showHistory();
-    if (data.history_error) projectStatus.textContent = data.history_error;
-  } catch (error) {
-    status.classList.add('error');
-    status.textContent = error instanceof TypeError ? '接続が切れました。起動ウィンドウを確認してください。' : error.message;
-  } finally {
-    setBusy(false);
+  const request = {prompt};
+  if (!previewOnly) request.seed = requestedSeed();
+  if (english !== null && !previewOnly) request.english = english;
+  if (!isReference) {
+    request.model = values.get('model');
+    return requestGeneration('/generate', request);
   }
+  setBusy(true);
+  try {
+    request.image = await referenceData(file);
+  } catch (error) {
+    generationError(error);
+    setBusy(false);
+    return;
+  }
+  request.image_name = file.name;
+  request.finish = finish;
+  return requestGeneration(previewOnly ? '/reference-preview' : '/generate-from-image', request);
 }
 
 form.addEventListener('submit', event => {
@@ -448,7 +601,7 @@ form.addEventListener('submit', event => {
 translation.addEventListener('submit', event => {
   event.preventDefault();
   const english = translationText.value.trim();
-  if (!translationSource) return;
+  if (!currentView?.data?.translation) return;
   if (!english || JAPANESE.test(english)) {
     translationText.setCustomValidity('英語で入力してください。');
     translationText.reportValidity();

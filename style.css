@@ -167,3 +167,33 @@ figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
 .save-bar button { padding: 5px 9px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer; }
 .save-bar button:hover { background: var(--tint); }
 .save-bar button:disabled { opacity: .6; cursor: wait; }
+#seed-options { margin-bottom: 14px; font-size: .88rem; }
+#seed-options summary { color: var(--accent); cursor: pointer; }
+#seed-options label { margin-top: 8px; }
+#seed, #batch-common {
+  width: 100%; padding: 6px 8px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink);
+}
+.results, #result-seed, #project-history li > span { min-width: 0; }
+#variation-source img { image-rendering: pixelated; background: var(--checker-a); }
+.seed-control { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: .82rem; }
+.batch-results { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.batch-results h3 { font-family: var(--font-body); }
+.batch-results .seed-control { margin-bottom: 8px; }
+.batch-results .seed-control button, .batch-failure button {
+  background: var(--panel); color: var(--accent); border: 1px solid var(--rule); padding: 5px 9px; cursor: pointer;
+}
+.batch-results button:hover { background: var(--tint); }
+.batch-failure { border-color: var(--error); }
+.batch-failure p { color: var(--error); }
+.batch-choice { position: relative; cursor: pointer; }
+.batch-choice input { position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; accent-color: var(--accent); }
+.tile:has(.batch-choice input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--tint); }
+#batch-actions button:disabled, .save-bar button:disabled, .tile-actions button:disabled,
+#project-history button:disabled, .batch-failure button:disabled { opacity: .6; cursor: default; }
+.tile-actions { min-width: 0; }
+.tile-actions button, .save-bar button, #project-history button { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  figcaption { flex-wrap: wrap; }
+  .preview, .result-group .preview { min-height: 0; aspect-ratio: 1; }
+  .batch-choice input { top: 2px; left: 2px; }
+}

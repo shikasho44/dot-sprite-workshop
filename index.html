@@ -9,6 +9,7 @@
   <script src="/pixel-tools.js" defer></script>
   <script src="/project-api.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/batch.js" defer></script>
   <script src="/motion.js" defer></script>
   <script src="/handoff.js" defer></script>
   <script src="/project-panel.js" defer></script>
@@ -47,6 +48,7 @@
         <fieldset id="workbench" class="source-mode" tabindex="-1">
           <legend>作り方</legend>
           <label class="mode"><input name="mode" type="radio" value="text" checked>文章から作る</label>
+          <label class="mode"><input name="mode" type="radio" value="batch">まとめて作る</label>
           <label class="mode"><input name="mode" type="radio" value="reference">画像から作る</label>
         </fieldset>
         <fieldset id="text-models">
@@ -56,6 +58,14 @@
           <label class="model compare-option"><input name="model" type="radio" value="compare"><span>2モデルを比較<small>4案ずつ · 計8案</small></span></label>
           <p id="model-notice" class="notice" role="status" hidden></p>
         </fieldset>
+        <div id="batch-fields" hidden>
+          <label class="prompt-label" for="batch-topics">題材リスト</label>
+          <textarea id="batch-topics" rows="7" aria-describedby="batch-hint" placeholder="金色の鍵&#10;銀の盾&#10;赤い薬瓶"></textarea>
+          <p class="hint" id="batch-hint">1行に1つ、30件まで。空行と重複は除きます。</p>
+          <label class="prompt-label" for="batch-common">共通の言葉（任意）</label>
+          <input id="batch-common" maxlength="200" placeholder="例　RPGのアイコン風" aria-describedby="batch-common-hint">
+          <p class="hint" id="batch-common-hint">各題材の後ろに足します。合わせて200文字までです。</p>
+        </div>
         <div id="reference-fields" hidden>
           <label class="prompt-label" for="reference-image">元画像</label>
           <input type="file" id="reference-image" name="reference" accept="image/png,image/jpeg,image/webp" aria-describedby="reference-hint">
@@ -86,10 +96,29 @@
           <button type="button" data-prompt="closed oak treasure chest with gold bands and a brass lock">宝箱</button>
         </div>
         <p class="hint" id="prompt-hint">日本語または英語で入力。日本語は自動で英訳します。</p>
+        <details id="seed-options">
+          <summary>番号を指定する</summary>
+          <label class="prompt-label" for="seed">番号</label>
+          <input id="seed" name="seed" type="number" min="0" max="2147483647" step="1" inputmode="numeric" aria-describedby="seed-hint">
+          <p class="hint" id="seed-hint">0〜2147483647の整数を入力。空欄なら毎回違う番号で作ります。</p>
+        </details>
         <button id="submit" class="primary" type="submit">4案を生成</button>
       </form>
       <section class="results" aria-labelledby="results-title">
         <div class="result-head"><h2 id="results-title" tabindex="-1">候補</h2><p id="status" role="status" aria-live="polite">見本 · pixelart-50m</p></div>
+        <div id="variation-source" class="save-bar" hidden>
+          <img width="48" height="48" alt="元の候補">
+          <strong></strong>
+          <button id="variation-back" type="button" data-generates>元の候補に戻る</button>
+        </div>
+        <div class="save-bar" id="result-options" hidden>
+          <div id="result-seed"></div>
+          <label id="closeness-field" for="closeness">別案の近さ
+            <select id="closeness">
+              <option value="near">近い</option><option value="medium" selected>ふつう</option><option value="far">遠い</option>
+            </select>
+          </label>
+        </div>
         <form id="translation" class="translation" autocomplete="off" hidden>
           <label for="translation-text">画像生成に使った英訳</label>
           <div class="translation-row">
@@ -98,6 +127,12 @@
           </div>
           <p class="hint" id="translation-hint">誤訳があれば英語で直して、同じ設定で作り直せます。</p>
         </form>
+        <div class="save-bar" id="batch-actions" hidden>
+          <button type="button" id="batch-stop" hidden>止める</button>
+          <button type="button" id="batch-first">各題材の1案目を選ぶ</button>
+          <button type="button" id="batch-clear">選択を外す</button>
+          <span role="status" id="batch-count"></span>
+        </div>
         <div class="save-bar" id="save-bar">
           <label for="save-scale">保存の倍率
             <select id="save-scale"><option value="1" selected>×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>

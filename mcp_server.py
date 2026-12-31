@@ -40,9 +40,22 @@ def sprite_results(result, images):
 
 
 @server.tool(structured_output=False)
-def generate_sprites(prompt: str, model: Literal['pixelart-50m', 'ubanova-16'] = 'pixelart-50m'):
+def generate_sprites(prompt: str, model: Literal['pixelart-50m', 'ubanova-16'] = 'pixelart-50m',
+                     seed: int | None = None):
     """Generate four transparent PNG sprites from a Japanese or English prompt on this PC."""
-    result = workshop_request('/generate', {'prompt': prompt, 'model': model})
+    payload = {'prompt': prompt, 'model': model}
+    if seed is not None:
+        payload['seed'] = seed
+    result = workshop_request('/generate', payload)
+    return sprite_results(result, result['images'])
+
+
+@server.tool(structured_output=False)
+def make_variations(prompt: str, image_base64: str, closeness: Literal['near', 'medium', 'far'] = 'medium'):
+    """Generate four variations of a 32x32 RGBA PNG supplied as raw base64."""
+    result = workshop_request('/generate-variation', {
+        'prompt': prompt, 'image': image_base64, 'closeness': closeness,
+    })
     return sprite_results(result, result['images'])
 
 

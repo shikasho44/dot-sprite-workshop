@@ -16,6 +16,7 @@ import webbrowser
 from urllib.parse import parse_qs, urlsplit
 
 import projects
+from variation import START_TIME, decode_candidate, sample_variation
 
 from runtime_paths import ROOT as HERE, PIXEL, UBA, TRANSLATION, choose_device
 MODELS = {'pixelart-50m': 32, 'ubanova-16': 16}
@@ -115,13 +116,16 @@ class Generators:
         encoder = TextEncoder(self.device, cfg['text_encoder'])
         defaults = cfg['sampler_defaults']
 
-        def generate(prompt, seed):
+        def generate(prompt, seed, source=None, closeness=None):
             tok, mask, pool = (x.to(self.device) for x in encoder.encode([caption_for_prompt(prompt)] * 4))
             ntok, nmask, npool = (x.to(self.device) for x in encoder.encode(['']))
             noise = torch.Generator(device=self.device).manual_seed(seed)
-            result = sample(model, tok.float(), mask, pool.float(), ntok.float().expand(4, -1, -1),
-                            nmask.expand(4, -1), npool.float().expand(4, -1), steps=defaults['steps'],
-                            cfg=defaults['cfg'], cfg_interval=tuple(defaults['cfg_interval']), generator=noise)
+            sampler = sample if source is None else sample_variation
+            options = {} if source is None else {'image': source, 't0': START_TIME[closeness]}
+            result = sampler(model, tok.float(), mask, pool.float(), ntok.float().expand(4, -1, -1),
+                             nmask.expand(4, -1), npool.float().expand(4, -1), steps=defaults['steps'],
+                             cfg=defaults['cfg'], cfg_interval=tuple(defaults['cfg_interval']),
+                             generator=noise, **options)
             return to_rgba_u8(result.cpu())
 
         return generate
@@ -133,22 +137,26 @@ class Generators:
         engine = infer.SpriteGenerator(str(UBA / 'model.pt'), str(UBA / 'palette.npy'), device=self.device)
         return lambda prompt, seed: engine.generate(prompt, n=4, seed=seed)
 
-    def generate(self, key, prompt, english=None):
+    def generate(self, key, prompt, english=None, seed=None, *, source=None, closeness=None):
         require_models(list(MODELS) if key == COMPARE else [key])
         with self.lock:
             import torch
 
             self.use_device(torch)
             prompt, translation, translation_seconds = self.translate(prompt, torch, english)
-            seed = secrets.randbits(31)
+            if seed is None:
+                seed = secrets.randbits(31)
             if key == COMPARE:
                 result = {'model': COMPARE, 'batches': [self.generate_batch(name, prompt, seed, torch) for name in MODELS]}
+            elif source is not None:
+                result = self.generate_batch(key, prompt, seed, torch, source, closeness)
+                result['variation'] = {'closeness': closeness}
             else:
                 result = self.generate_batch(key, prompt, seed, torch)
             return {**result, 'translation': translation, 'translation_seconds': translation_seconds,
                     'translation_edited': bool(english)}
 
-    def generate_batch(self, key, prompt, seed, torch):
+    def generate_batch(self, key, prompt, seed, torch, *variation):
         load_start = perf_counter()
         cold = key not in self.loaded
         if cold:
@@ -156,7 +164,7 @@ class Generators:
         if self.device == 'cuda':
             torch.cuda.synchronize()
         ready = perf_counter()
-        images = self.loaded[key](prompt, seed)
+        images = self.loaded[key](prompt, seed, *variation)
         if self.device == 'cuda':
             torch.cuda.synchronize()
         elapsed = perf_counter() - ready
@@ -184,7 +192,7 @@ class Generators:
                 'finish': self.finish_summary(finish),
                 'original': encode_png(sprite(remove_background(load_input(raw)), **finish)), 'images': []}
 
-    def generate_from_image(self, prompt, raw, english, finish):
+    def generate_from_image(self, prompt, raw, english, finish, seed=None):
         from reference import encode_png, load_input, redraw, remove_background, sprite
 
         image = remove_background(load_input(raw))
@@ -201,7 +209,8 @@ class Generators:
             self.loaded.clear()
             self.translator = None
             torch.cuda.empty_cache()
-            seed = secrets.randbits(31)
+            if seed is None:
+                seed = secrets.randbits(31)
             images, seconds = redraw(image, instruction, seed, finish)
         return {'model': REFERENCE, 'size': finish['size'], 'seed': seed, 'seconds': seconds,
                 'finish': self.finish_summary(finish),
@@ -223,6 +232,7 @@ PAGES = {
     '/pixel-tools.js': (HERE / 'pixel-tools.js', 'text/javascript; charset=utf-8'),
     '/style.css': (HERE / 'style.css', 'text/css; charset=utf-8'),
     '/app.js': (HERE / 'app.js', 'text/javascript; charset=utf-8'),
+    '/batch.js': (HERE / 'batch.js', 'text/javascript; charset=utf-8'),
     '/motion.js': (HERE / 'motion.js', 'text/javascript; charset=utf-8'),
     '/handoff.js': (HERE / 'handoff.js', 'text/javascript; charset=utf-8'),
     '/workshop-link.js': (HERE / 'workshop-link.js', 'text/javascript; charset=utf-8'),
@@ -303,23 +313,34 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in {'/motion-preview', '/motion-export', '/motion-frames'}:
             self.do_motion()
             return
-        if self.path in {'/projects', '/projects/studio'}:
-            self.post_projects()
+        action = re.fullmatch(r'/projects/entries/([1-9][0-9]{0,17})/(rename|delete)', self.path)
+        if self.path in {'/projects', '/projects/studio'} or action:
+            self.post_projects(action)
             return
-        if self.path not in {'/generate', '/generate-from-image', '/reference-preview'}:
+        if self.path not in {'/generate', '/generate-variation', '/generate-from-image', '/reference-preview'}:
             self.send_error(404)
             return
-        image_mode = self.path != '/generate'
+        variation = self.path == '/generate-variation'
+        image_mode = self.path in {'/generate-from-image', '/reference-preview'}
         preview_only = self.path == '/reference-preview'
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            limit = 14 * 1024 * 1024 if image_mode else 4096
+            limit = 14 * 1024 * 1024 if image_mode or variation else 4096
             if self.headers.get_content_type() != 'application/json' or not 0 < size <= limit:
                 raise ValueError()
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError()
             model, prompt = payload.get('model'), payload.get('prompt')
+            seed = payload.get('seed')
+            if 'seed' in payload and (type(seed) is not int or not 0 <= seed <= 2147483647):
+                self.send_json(400, {'error': '番号は0〜2147483647の整数で指定してください。'})
+                return
+            batch = payload.get('batch')
+            if 'batch' in payload and (self.path != '/generate' or not isinstance(batch, str)
+                                       or not 1 <= len(batch.strip()) <= 80):
+                self.send_json(400, {'error': 'まとめて作る回の名前は1〜80文字で指定してください。'})
+                return
             if not preview_only and (not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 200):
                 raise ValueError()
             english = payload.get('english')
@@ -329,7 +350,19 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {'error': '英訳は英語で1〜200文字にしてください。'})
                     return
                 english = english.strip()
-            if image_mode:
+            if variation:
+                if model is not None and model != 'pixelart-50m':
+                    self.send_json(400, {'error': '似た別案はpixelart-50mの候補から作れます。'})
+                    return
+                closeness = payload.get('closeness')
+                if not isinstance(closeness, str) or closeness not in START_TIME:
+                    self.send_json(400, {'error': '近さは「近い」「ふつう」「遠い」から選んでください。'})
+                    return
+                image = payload.get('image')
+                if not isinstance(image, str) or not image:
+                    self.send_json(400, {'error': '似た別案の元になる候補を選んでください。'})
+                    return
+            elif image_mode:
                 image = payload.get('image')
                 if not isinstance(image, str) or not image:
                     raise ValueError()
@@ -349,10 +382,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if preview_only:
                 result = ENGINE.reference_preview(image, finish)
+            elif variation:
+                result = ENGINE.generate('pixelart-50m', prompt.strip(), english, seed,
+                                         source=decode_candidate(image), closeness=closeness)
+                if payload.get('translation_edited') is False:
+                    result['translation_edited'] = False
             elif image_mode:
-                result = ENGINE.generate_from_image(prompt.strip(), image, english, finish)
+                result = ENGINE.generate_from_image(prompt.strip(), image, english, finish, seed)
             else:
-                result = ENGINE.generate(model, prompt.strip(), english)
+                result = ENGINE.generate(model, prompt.strip(), english, seed)
         except ValueError as exc:
             self.send_json(422, {'error': str(exc)})
             return
@@ -364,8 +402,14 @@ class Handler(BaseHTTPRequestHandler):
         if 'project' in payload:
             try:
                 original = {'data': image, 'name': payload.get('image_name')} if image_mode else None
+                if variation:
+                    original = {'data': image}
+                    for key, maximum in [('candidate', 4), ('parent', 10**18 - 1)]:
+                        value = payload.get(key)
+                        if type(value) is int and 1 <= value <= maximum:
+                            original[key] = value
                 result['history_id'] = projects.save_generation(
-                    payload['project'], prompt.strip() if isinstance(prompt, str) else '', result, original)
+                    payload['project'], prompt.strip() if isinstance(prompt, str) else '', result, original, batch)
             except (ValueError, OSError, sqlite3.Error) as exc:
                 print(f'Could not save generation: {exc}', file=sys.stderr, flush=True)
                 result['history_error'] = '候補を作成しました。履歴に保存できなかったので、必要なPNGを保存してください。'
@@ -393,16 +437,22 @@ class Handler(BaseHTTPRequestHandler):
         except (OSError, sqlite3.Error):
             self.send_json(500, {'error': '履歴を開けません。dataフォルダの権限を確認してください。'})
 
-    def post_projects(self):
+    def post_projects(self, action=None):
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            limit = 4096 if self.path == '/projects' else projects.MAX_STUDIO_BYTES
+            if action and action[2] == 'delete' and size == 0:
+                self.edit_entry(action, {})
+                return
+            limit = projects.MAX_STUDIO_BYTES if self.path == '/projects/studio' else 4096
             if self.headers.get_content_type() != 'application/json' or not 0 < size <= limit:
                 self.send_json(413, {'error': '保存できるデータ量を超えています。コマ数か画像サイズを減らしてください。'})
                 return
             request = json.loads(self.rfile.read(size))
             if not isinstance(request, dict):
                 raise ValueError('保存する内容を確認してください。')
+            if action:
+                self.edit_entry(action, request)
+                return
             if self.path == '/projects':
                 new_id = projects.create_project(request.get('name'))
             else:
@@ -412,6 +462,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(422, {'error': str(exc)})
         except (OSError, sqlite3.Error):
             self.send_json(500, {'error': '保存できません。dataフォルダの書き込み権限と空き容量を確認してください。'})
+
+    def edit_entry(self, action, request):
+        entry = int(action[1])
+        if action[2] == 'rename':
+            updated = projects.rename_entry(entry, request.get('label'))
+        else:
+            updated = projects.delete_entry(entry)
+        if updated:
+            self.send_json(200, {'id': entry})
+        else:
+            self.send_json(404, {'error': '保存した作業が見つかりません。'})
 
     def do_motion(self):
         from motion import frame_sequence, motion_frames, preview, studio_zip
