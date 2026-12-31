@@ -67,6 +67,14 @@ def web_sheet(sheet, home):
     return sheet[:sheet.index('<header class="masthead">')] + header + sheet[sheet.index('</header>') + 9:]
 
 
+def motion_page(page, workshop):
+    # One panel for both: the workshop shows it in a dialog, the web page shows it in place.
+    panel = re.search(r'<dialog id="motion-dialog"[^>]*>(.*?)</dialog>', workshop, re.S)[1]
+    panel = re.sub(r'\s*<div class="motion-head">.*?</div>', '', panel, count=1, flags=re.S)
+    before, rest = page.split('<!-- MOTION-PANEL -->')
+    return before + panel + rest.split('<!-- /MOTION-PANEL -->')[1]
+
+
 def build(allowed):
     sources = {name: ROOT / name for name in SHARED}
     for path in WEB.rglob('*'):
@@ -80,6 +88,7 @@ def build(allowed):
             if path.is_file() and path.suffix in {'.html', '.js', '.css'}}
     if 'sheet.html' in text and 'index.html' in text:
         text['sheet.html'] = web_sheet(text['sheet.html'], text['index.html'])
+    text['motion.html'] = motion_page(text['motion.html'], (ROOT / 'index.html').read_text(encoding='utf-8'))
 
     needed = set(sources) | {'index.html', 'image.html', 'motion.html'}
     for name, content in text.items():
@@ -92,12 +101,6 @@ def build(allowed):
         raise ValueError('ファイルが足りません。' + '、'.join(sorted(missing - allowed)))
     if missing:
         print('確認用に省略します。' + '、'.join(sorted(missing)))
-    if 'motion-tools.js' in missing and 'motion.html' in text:
-        # The old workshop-only script requires a server.
-        for script in ('motion-tools', 'motion'):
-            text['motion.html'] = text['motion.html'].replace(
-                f'  <script src="./{script}.js" defer></script>\n', '')
-
     # file:// images taint canvases in some browsers. Embed only the small bundled examples.
     for sample in sorted(needed - missing):
         if sample.startswith('samples/'):

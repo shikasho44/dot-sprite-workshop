@@ -41,36 +41,6 @@
       </div>
       <p role="alert" id="receive-error" class="field-error"></p>
       <!-- MOTION-PANEL -->
-    <div class="motion-head">
-      <h2 id="motion-title">一部を動かす</h2>
-      <button id="motion-close" type="button">閉じる</button>
-    </div>
-    <label for="motion-input">元のPNG（縦横64pxまで）</label>
-    <input id="motion-input" type="file" accept=".png,image/png">
-    <fieldset id="motion-controls" disabled>
-      <div class="motion-options">
-        <label for="motion-effect">動き
-          <select id="motion-effect">
-            <option value="ripple">揺らぎ</option><option value="fire">炎</option><option value="wind">風</option>
-          </select>
-        </label>
-        <label><input id="motion-erase" type="checkbox">消しゴム</label>
-        <button id="motion-auto" type="button">範囲の候補</button>
-        <button id="motion-clear" type="button">選択を消す</button>
-      </div>
-      <p id="motion-help" class="hint">動かす絵と、その周りの動ける余白を塗ります。キーボードは矢印で移動、スペースで塗る・消す。</p>
-      <div class="motion-images">
-        <div><p>動かす範囲</p><div class="motion-board"><canvas id="motion-mask" tabindex="0" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help"></canvas></div></div>
-        <div><p>プレビュー</p><div class="motion-preview"><img id="motion-preview" width="256" height="256" alt="指定した範囲のモーション" hidden></div></div>
-      </div>
-      <div class="motion-actions">
-        <button id="motion-play" type="button">プレビューを作る</button>
-        <button id="motion-toggle" type="button" hidden>停止</button>
-        <button id="motion-export" type="button" disabled>Pixel Motion Studioで書き出す</button>
-        <button id="motion-send" type="button" disabled>連番をStudioで開く</button>
-      </div>
-    </fieldset>
-    <p id="motion-status" class="hint" role="status"></p>
       <!-- /MOTION-PANEL -->
     </section>
   </main>
