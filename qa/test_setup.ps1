@@ -105,10 +105,21 @@ exit /b 0' -f $case[0],$case[1])
         Assert-True ($local -eq "$target\tools\python.exe" -and (Find-WorkshopPython).Executable -eq $local) 'resume and find local Python'
         Assert-True (!(Test-Path -LiteralPath "$target\interrupted") -and !(Test-Path -LiteralPath "$target.part")) 'staging cleanup'
         function Invoke-SetupPython($Executable, $Arguments) {
-            if ($Arguments[-1] -ne $venv -or $Executable -ne $local) { throw 'wrong venv arguments' }
-            [void][IO.Directory]::CreateDirectory("$venv\Scripts")
-            [IO.File]::WriteAllText("$venv\Scripts\python.exe", 'fake')
+            if ($Arguments[-1] -notin $venv, "$temp\custom" -or $Executable -ne $local) { throw 'wrong venv arguments' }
+            [void][IO.Directory]::CreateDirectory("$($Arguments[-1])\Scripts")
+            if ($closed) { throw 'window closed' }
+            [IO.File]::WriteAllText("$($Arguments[-1])\Scripts\python.exe", 'fake')
         }
+        foreach ($folder in $venv, "$temp\custom") {
+            $closed = $true
+            Assert-Stops { Get-WorkshopVenv $folder } 'window closed'
+            $closed = $false
+            Assert-True ((Get-WorkshopVenv $folder) -eq "$folder\Scripts\python.exe") 'continue after an interrupted environment'
+        }
+        [IO.File]::Delete("$venv\.dot-sprite-workshop")
+        [IO.File]::WriteAllText("$venv\Scripts\python.exe", 'broken')
+        Assert-True ((Get-WorkshopVenv $venv) -eq "$venv\Scripts\python.exe") 'repair an environment from an older version'
+        Get-ChildItem -LiteralPath $pythonHome -Filter 'venv-v1.broken-*' | Remove-Item -Recurse -Force
         $other = Join-Path $temp 'other'
         [void][IO.Directory]::CreateDirectory("$other\Scripts")
         [IO.File]::WriteAllText("$other\Scripts\python.exe", 'broken')

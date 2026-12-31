@@ -125,9 +125,13 @@ function Assert-WorkshopRepair([string]$Folder, [string]$Models, [string]$Kind) 
         Stop-WorkshopRepair 'setup.dataInside' $root
     }
     if (!(Test-Path -LiteralPath $root)) { return }
+    if ($Kind -and ([IO.File]::GetAttributes($root) -band [IO.FileAttributes]::ReparsePoint)) {
+        Stop-WorkshopRepair 'setup.unknownFolder' $root
+    }
+    # Everything in our own folder is ours, including environments from versions without a marker.
+    $own = $root.StartsWith([IO.Path]::GetFullPath($pythonHome) + '\', [StringComparison]::OrdinalIgnoreCase)
     $marker = Join-Path $root '.dot-sprite-workshop'
-    if ($Kind -and (([IO.File]::GetAttributes($root) -band [IO.FileAttributes]::ReparsePoint) -or
-        !(Test-Path -LiteralPath $marker -PathType Leaf) -or
+    if ($Kind -and !$own -and (!(Test-Path -LiteralPath $marker -PathType Leaf) -or
         ([IO.File]::GetAttributes($marker) -band [IO.FileAttributes]::ReparsePoint) -or
         [IO.File]::ReadAllText($marker) -cne $Kind)) {
         Stop-WorkshopRepair 'setup.unknownFolder' $root
@@ -218,12 +222,14 @@ function Get-WorkshopVenv([string]$Venv, [string]$Models = $env:SPRITE_DATA) {
         Write-SetupMessage ((Get-WorkshopText 'backup') -f $backup)
     }
     Write-SetupMessage ((Get-WorkshopText 'create') -f $Venv)
+    # Mark the folder first, so that a run interrupted halfway can be repaired.
+    [void][IO.Directory]::CreateDirectory($Venv)
+    [IO.File]::WriteAllText("$Venv\.dot-sprite-workshop", 'venv')
     $prefix = $base.Prefix
     Invoke-SetupPython $base.Executable ($prefix + @('-I', '-m', 'venv', $Venv))
     if (!(Test-WorkshopPython $python)) {
         throw (Get-WorkshopText 'failed')
     }
-    [IO.File]::WriteAllText("$Venv\.dot-sprite-workshop", 'venv')
     return $python
 }
 
