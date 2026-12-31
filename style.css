@@ -201,6 +201,7 @@ figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
   figcaption { flex-wrap: wrap; }
   .preview, .result-group .preview { min-height: 0; aspect-ratio: 1; }
   .batch-choice input { top: 2px; left: 2px; }
+}
 
 #motion-dialog { width: min(768px, calc(100vw - 24px)); padding: clamp(12px, 3vw, 20px); }
 #motion-dialog:not(dialog) { max-height: none; max-width: 100%; margin-inline: auto; }
