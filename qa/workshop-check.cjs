@@ -304,7 +304,9 @@ async function checkWithoutTranslation(browser, base, report) {
   page.setDefaultTimeout(60000);
   const capabilities = await (await page.request.get(base + '/capabilities')).json();
   assert.deepEqual(capabilities.models, {'pixelart-50m': true, 'ubanova-16': true, translation: false});
-  const refused = await page.request.post(base + '/generate', {data: {model: 'ubanova-16', prompt: '金色の鍵'}});
+  // Outside the built-in game words, so only the translation model could handle it.
+  const phrase = '雲の上で眠る不思議なたぬき';
+  const refused = await page.request.post(base + '/generate', {data: {model: 'ubanova-16', prompt: phrase}});
   assert.equal(refused.status(), 422);
   assert.match((await refused.json()).error, /日英翻訳.*Diagnose\.cmd/);
   await page.goto(base + '/');
@@ -312,7 +314,7 @@ async function checkWithoutTranslation(browser, base, report) {
   report.partial_notice = await page.locator('#model-notice').textContent();
   assert.match(report.partial_notice, /^日英翻訳のモデルが見つかりません。英語で入力すれば生成できます。/);
   assert.equal(await page.locator('input[name="model"]:disabled').count(), 0);
-  await page.fill('#prompt', '金色の鍵');
+  await page.fill('#prompt', phrase);
   await page.click('#submit');
   await page.waitForFunction(() => document.querySelector('#status').classList.contains('error'));
   assert.match(await page.locator('#status').textContent(), /英語で入力してください/);
