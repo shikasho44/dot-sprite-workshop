@@ -1,5 +1,6 @@
 /server.log
 /server-error.log
+/setup-log.txt
 /__pycache__/
 /data/
 /.venv/
