@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ドット絵を動かす | ドット絵工房</title>
+  <meta name="description" content="縦横64pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。">
+  <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/motion.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ドット絵を動かす | ドット絵工房">
+  <meta property="og:description" content="縦横64pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。">
+  <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/motion.html">
+  <meta property="og:image" content="./og.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./web.css">
+  <script src="./pixel-tools.js" defer></script>
+  <script src="./handoff.js" defer></script>
+  <script src="./motion-tools.js" defer></script>
+  <script src="./motion.js" defer></script>
+  <script src="./motion-page.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">作業に移動</a>
+  <main class="desk web">
+    <nav class="web-nav" aria-label="ドット絵工房">
+      <img src="./favicon.svg" width="32" height="32" alt="">
+      <a href="./index.html">入口</a>
+      <a href="./image.html">画像1枚</a>
+      <a href="./sheet.html">素材シート</a>
+      <a href="./motion.html" aria-current="page">動かす</a>
+    </nav>
+    <header class="web-title">
+      <h1>ドット絵を動かす</h1>
+      <p>画像はブラウザの中だけで処理し、外部に送りません。</p>
+    </header>
+    <section class="web-motion" id="workbench" aria-label="動きの設定">
+      <div class="motion-start">
+        <button id="try-chest" type="button"><img src="./samples/chest_3.png" alt="" width="32" height="32">見本の宝箱で試す</button>
+        <a href="./image.html">大きい画像をドット絵にする</a>
+      </div>
+      <p role="alert" id="receive-error" class="field-error"></p>
+      <!-- MOTION-PANEL -->
+    <div class="motion-head">
+      <h2 id="motion-title">一部を動かす</h2>
+      <button id="motion-close" type="button">閉じる</button>
+    </div>
+    <label for="motion-input">元のPNG（縦横64pxまで）</label>
+    <input id="motion-input" type="file" accept=".png,image/png">
+    <fieldset id="motion-controls" disabled>
+      <div class="motion-options">
+        <label for="motion-effect">動き
+          <select id="motion-effect">
+            <option value="ripple">揺らぎ</option><option value="fire">炎</option><option value="wind">風</option>
+          </select>
+        </label>
+        <label><input id="motion-erase" type="checkbox">消しゴム</label>
+        <button id="motion-auto" type="button">範囲の候補</button>
+        <button id="motion-clear" type="button">選択を消す</button>
+      </div>
+      <p id="motion-help" class="hint">動かす絵と、その周りの動ける余白を塗ります。キーボードは矢印で移動、スペースで塗る・消す。</p>
+      <div class="motion-images">
+        <div><p>動かす範囲</p><div class="motion-board"><canvas id="motion-mask" tabindex="0" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help"></canvas></div></div>
+        <div><p>プレビュー</p><div class="motion-preview"><img id="motion-preview" width="256" height="256" alt="指定した範囲のモーション" hidden></div></div>
+      </div>
+      <div class="motion-actions">
+        <button id="motion-play" type="button">プレビューを作る</button>
+        <button id="motion-toggle" type="button" hidden>停止</button>
+        <button id="motion-export" type="button" disabled>Pixel Motion Studioで書き出す</button>
+        <button id="motion-send" type="button" disabled>連番をStudioで開く</button>
+      </div>
+    </fieldset>
+    <p id="motion-status" class="hint" role="status"></p>
+      <!-- /MOTION-PANEL -->
+    </section>
+  </main>
+</body>
+</html>

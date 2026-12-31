@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>画像1枚をドット絵に | ドット絵工房</title>
+  <meta name="description" content="画像の背景を抜き、16〜64pxのドット絵に変換します。色数や外枠を調整し、透過PNGを原寸から8倍までの大きさで保存できます。">
+  <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/image.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="画像1枚をドット絵に | ドット絵工房">
+  <meta property="og:description" content="画像の背景を抜き、16〜64pxのドット絵に変換します。色数や外枠を調整し、透過PNGを原寸から8倍までの大きさで保存できます。">
+  <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/image.html">
+  <meta property="og:image" content="./og.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./web.css">
+  <script src="./pixel-tools.js" defer></script>
+  <script src="./handoff.js" defer></script>
+  <script src="./image.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">作業に移動</a>
+  <main class="desk web">
+    <nav class="web-nav" aria-label="ドット絵工房">
+      <img src="./favicon.svg" width="32" height="32" alt="">
+      <a href="./index.html">入口</a>
+      <a href="./image.html" aria-current="page">画像1枚</a>
+      <a href="./sheet.html">素材シート</a>
+      <a href="./motion.html">動かす</a>
+    </nav>
+    <header class="web-title">
+      <h1>画像1枚をドット絵に</h1>
+      <p>画像はブラウザの中だけで処理し、外部に送りません。</p>
+    </header>
+    <div id="workbench" class="image-desk">
+      <div class="import" id="drop">
+        <label for="file">元画像を選ぶ</label>
+        <input type="file" id="file" accept="image/png,image/jpeg,image/webp" aria-describedby="limits">
+        <button type="button" id="sample"><img src="./samples/chest_1.png" width="32" height="32" alt="">宝箱で試す</button>
+        <p id="limits">ここにドロップ、または貼り付け（Ctrl+V）もできます。PNG・JPEG・WebP、10 MB・2,000万画素まで。</p>
+        <p id="file-error" class="field-error" role="alert"></p>
+      </div>
+      <form id="settings" autocomplete="off">
+        <fieldset class="finish">
+          <legend>仕上がり</legend>
+          <div class="finish-grid">
+            <label>大きさ（px）<input id="size" type="number" min="16" max="64" value="32" required></label>
+            <label>余白（px）<input id="margin" type="number" min="0" max="6" value="2" required></label>
+            <label>色数<input id="colors" type="number" min="4" max="32" value="16" required></label>
+            <label>外枠を付ける
+              <select id="outline">
+                <option value="none">なし</option><option value="#000000">黒</option><option value="#462918">こげ茶</option>
+                <option value="#1d2b53">紺</option><option value="#ffffff">白</option><option value="custom">好きな色</option>
+              </select>
+            </label>
+          </div>
+          <label hidden>線の色<input type="color" id="outline-color" value="#462918"></label>
+          <label>配色
+            <select id="palette"><option value="auto">絵から選ぶ</option><option value="file">配色ファイル…</option></select>
+          </label>
+          <div id="custom" hidden>
+            <label for="palette-file">配色ファイル</label>
+            <input type="file" id="palette-file" accept=".hex,.txt,.gpl,.png,text/plain,image/png" aria-describedby="palette-hint">
+            <p class="hint" id="palette-hint">.hex・.gpl・.txt・配色のPNG。256色まで。</p>
+          </div>
+          <label>縮め方
+            <select id="resize"><option value="smooth">なめらか</option><option value="grid">元のドットを拾う</option></select>
+          </label>
+          <label>背景
+            <select id="cut"><option value="auto">自動で抜く</option><option value="keep">そのまま</option></select>
+          </label>
+          <label class="check"><input type="checkbox" id="clean">ぽつんと浮いた点を消す</label>
+          <label class="check"><input type="checkbox" id="dots">絵の中の1点を周りの色にする</label>
+          <p class="hint">目や光を残したいときは、絵の中の点はそのままにします。</p>
+        </fieldset>
+        <p class="field-error" id="setting-error" role="alert"></p>
+      </form>
+      <section id="comparison" aria-label="変換結果" data-backdrop="check">
+        <div class="compare-head">
+          <p id="source-name">見本の宝箱</p>
+          <label>確認用の背景
+            <select id="backdrop"><option value="check">市松</option><option value="white">白</option><option value="black">黒</option><option value="green">緑</option></select>
+          </label>
+        </div>
+        <div class="art">
+          <figure><figcaption>元の絵 <span id="dimensions"></span></figcaption><div class="surface"><canvas id="source" aria-label="元の絵"></canvas></div></figure>
+          <figure><figcaption>変換結果 <span id="result-size"></span></figcaption><div class="surface"><canvas id="result" aria-label="変換したドット絵"></canvas></div></figure>
+        </div>
+        <p role="status" id="summary"></p>
+        <div id="used" class="palette-swatches" aria-label="使った色"></div>
+      </section>
+      <section class="exports" aria-label="大きさの比較と保存">
+        <h2>大きさを見比べる</h2>
+        <div class="sizes">
+          <button type="button" data-size="16" aria-pressed="false"><canvas width="16" height="16" aria-hidden="true"></canvas>16 px</button>
+          <button type="button" data-size="32" aria-pressed="false"><canvas width="32" height="32" aria-hidden="true"></canvas>32 px</button>
+          <button type="button" data-size="48" aria-pressed="false"><canvas width="48" height="48" aria-hidden="true"></canvas>48 px</button>
+          <button type="button" data-size="64" aria-pressed="false"><canvas width="64" height="64" aria-hidden="true"></canvas>64 px</button>
+        </div>
+        <div class="save-bar">
+          <label>保存の倍率<select id="scale"><option value="1">×1（原寸）</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select></label>
+          <button type="button" class="primary" id="save" disabled>PNGで保存</button>
+          <button type="button" id="animate" disabled>この絵を動かす</button>
+        </div>
+        <p class="field-error" role="alert" id="export-error"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -32,3 +32,14 @@
 .secondary:hover { background: var(--tint); }
 .sheet-download:disabled { opacity: .6; cursor: wait; }
 .sheet-options .sheet-settings { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.sheet-finish { margin-top: 10px; }
+.sheet-finish input[type="color"] { height: 36px; padding: 2px; }
+.sheet-options .sheet-clean { display: flex; gap: 6px; align-items: center; margin-top: 12px; cursor: pointer; }
+.sheet-clean input { accent-color: var(--accent); }
+.sheet-settings label, .sheet-options > label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#sheet-form input[type="file"] { min-width: 0; max-width: 100%; }
+@media (max-width: 380px) {
+  #sheet-form { padding: 12px; }
+  .sheet-options .sheet-settings:not(.sheet-finish) { grid-template-columns: minmax(0, 1fr); }
+  #sheet-resize { font-size: .79rem; }
+}

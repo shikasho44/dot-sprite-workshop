@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。色をそろえる・元のドットを拾う・拡大して保存もできます。画像はブラウザ内で処理します。">
   <title>素材シートを一括変換 | ドット絵工房</title>
+  <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/sheet.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="素材シートを一括変換 | ドット絵工房">
+  <meta property="og:description" content="素材を行と列で切り分けて、透過PNGをまとめて保存します。">
+  <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/sheet.html">
+  <meta property="og:image" content="./og.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./sheet.css">
   <script src="./pixel-tools.js" defer></script>
@@ -64,6 +71,16 @@
             <p class="hint" id="sheet-palette-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
           </div>
           <div class="palette-swatches" id="sheet-swatches" aria-label="使う色" hidden></div>
+          <div class="sheet-settings sheet-finish">
+            <label for="sheet-outline">外枠を付ける
+              <select id="sheet-outline" name="outline">
+                <option value="none">なし</option><option value="#000000">黒</option><option value="#462918">こげ茶</option>
+                <option value="#1d2b53">紺</option><option value="#ffffff">白</option><option value="custom">好きな色</option>
+              </select>
+            </label>
+            <label for="sheet-outline-color" hidden>線の色<input type="color" id="sheet-outline-color" value="#462918"></label>
+          </div>
+          <label class="sheet-clean"><input type="checkbox" name="clean" id="sheet-clean">ぽつんと浮いた点を消す</label>
         </fieldset>
         <p class="hint">透過済みか単色背景で、各区画の間に余白があるシートが適しています。</p>
         <button class="primary" type="submit" id="sheet-convert">一括変換</button>

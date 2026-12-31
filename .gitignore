@@ -8,3 +8,4 @@
 *.log
 /qa/out/
 /qa/node_modules/
+/dist-web/

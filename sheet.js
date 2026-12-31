@@ -18,11 +18,16 @@ const colorsSelect = document.querySelector('#sheet-colors');
 const paletteFileField = document.querySelector('#sheet-palette-file-field');
 const paletteFile = document.querySelector('#sheet-palette-file');
 const swatches = document.querySelector('#sheet-swatches');
+const outlineSelect = document.querySelector('#sheet-outline');
+const outlineCustom = document.querySelector('#sheet-outline-color');
+outlineSelect.addEventListener('change', () => {
+  outlineCustom.parentElement.hidden = outlineSelect.value !== 'custom';
+});
 const outputURLs = [];
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const workshopHome = document.querySelector('#workshop-home');
-workshopHome.hidden = false;
-if (local) {
+if (workshopHome && local) {
+  workshopHome.hidden = false;
   workshopHome.href = '/';
   workshopHome.textContent = '工房に戻る';
   document.querySelector('#sheet-hosting').hidden = true;
@@ -81,23 +86,6 @@ function canvas(width, height) {
   return PixelTools.canvas(width, height);
 }
 
-function readBackground(data, width, height) {
-  const channels = [[], [], []];
-  for (let i = 0; i < 64; i++) {
-    const x = Math.floor(i * (width - 1) / 63);
-    const y = Math.floor(i * (height - 1) / 63);
-    for (const index of [x, (height - 1) * width + x, y * width, y * width + width - 1]) {
-      if (data[index * 4 + 3] < 245) continue;
-      channels.forEach((channel, c) => channel.push(data[index * 4 + c]));
-    }
-  }
-  return channels.map(channel => channel.sort((a, b) => a - b)[Math.floor(channel.length / 2)] ?? 255);
-}
-
-function colorDistance(data, p, [r, g, b]) {
-  return Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b));
-}
-
 function lineCuts(length, count, projection) {
   const cuts = [0];
   const step = length / count;
@@ -119,18 +107,14 @@ function lineCuts(length, count, projection) {
 
 function analyzeSheet(context, width, height, rows, columns) {
   const {data} = context.getImageData(0, 0, width, height);
-  const background = readBackground(data, width, height);
-  let transparent = false;
-  for (let p = 3; p < data.length; p += 4) {
-    if (data[p] < 48) { transparent = true; break; }
-  }
+  const background = PixelTools.readBackground(data, width, height);
+  const transparent = PixelTools.hasTransparency(data);
   const vertical = new Uint32Array(width);
   const horizontal = new Uint32Array(height);
-  const [r, g, b] = background;
   for (let y = 0, p = 0; y < height; y++) {
     for (let x = 0; x < width; x++, p += 4) {
       if (data[p + 3] < 105) continue;
-      if (!transparent && Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b)) < 36) continue;
+      if (!transparent && PixelTools.colorDistance(data, p, background) < 36) continue;
       vertical[x]++;
       horizontal[y]++;
     }
@@ -139,126 +123,6 @@ function analyzeSheet(context, width, height, rows, columns) {
   const ys = lineCuts(height, rows, horizontal);
   const crossing = (cuts, projection) => cuts.slice(1, -1).some(i => projection[i - 1] || projection[i]);
   return {xs, ys, transparent, crossing: crossing(xs, vertical) || crossing(ys, horizontal)};
-}
-
-function cutBackground(pixels) {
-  const {data, width, height} = pixels;
-  const background = readBackground(data, width, height);
-  const count = width * height;
-  const candidates = new Uint8Array(count);
-  const queue = new Int32Array(count);
-  for (let p = 0; p < count; p++) {
-    if (colorDistance(data, 4 * p, background) <= 32) candidates[p] = 1;
-  }
-
-  function flood(start, outer) {
-    let end = 0;
-    function add(p) {
-      if (candidates[p] !== 1) return;
-      if (!outer && colorDistance(data, p * 4, background) > 8) return;
-      candidates[p] = 2;
-      queue[end++] = p;
-    }
-    add(start);
-    for (let i = 0; i < end; i++) {
-      const p = queue[i], x = p % width;
-      if (x) add(p - 1);
-      if (x < width - 1) add(p + 1);
-      if (p >= width) add(p - width);
-      if (p < count - width) add(p + width);
-    }
-    if (outer || end >= Math.max(12, Math.floor(count / 450))) {
-      for (let i = 0; i < end; i++) data[queue[i] * 4 + 3] = 0;
-    }
-  }
-  for (let x = 0; x < width; x++) {
-    flood(x, true);
-    flood(count - width + x, true);
-  }
-  for (let y = 1; y < height - 1; y++) {
-    flood(y * width, true);
-    flood(y * width + width - 1, true);
-  }
-  for (let p = 0; p < count; p++) {
-    if (candidates[p] === 1) flood(p, false);
-  }
-}
-
-function contentBounds({data, width, height}) {
-  let left = width, top = height, right = -1, bottom = -1;
-  for (let y = 0, p = 3; y < height; y++) {
-    for (let x = 0; x < width; x++, p += 4) {
-      if (data[p] < 85) continue;
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-    }
-  }
-  return right < left ? null : [left, top, right + 1 - left, bottom + 1 - top];
-}
-
-function cropPixels({data, width}, [left, top, w, h]) {
-  const out = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) out.set(data.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
-  return {data: out, width: w, height: h};
-}
-
-// Smooth: scale the illustration into the cell (the v0.4.0 behavior).
-function smoothSprite(pixels, tile, output, size, margin) {
-  const bounds = contentBounds(pixels);
-  if (!bounds) return null;
-  const [, , w, h] = bounds;
-  const context = output.getContext('2d', {willReadFrequently: true});
-  tile.width = pixels.width;
-  tile.height = pixels.height;
-  tile.getContext('2d').putImageData(pixels, 0, 0);
-  context.clearRect(0, 0, size, size);
-  const scale = (size - margin * 2) / Math.max(w, h);
-  const outWidth = Math.max(1, Math.round(w * scale));
-  const outHeight = Math.max(1, Math.round(h * scale));
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(tile, ...bounds, Math.floor((size - outWidth) / 2), Math.floor((size - outHeight) / 2), outWidth, outHeight);
-  return {image: context.getImageData(0, 0, size, size)};
-}
-
-function colorCount({data}) {
-  const seen = new Set();
-  for (let p = 0; p < data.length && seen.size <= 64; p += 4) {
-    if (data[p + 3] >= 128) seen.add((data[p] << 16) | (data[p + 1] << 8) | data[p + 2]);
-  }
-  return seen.size;
-}
-
-// Grid: recover the original dots, then place them at a whole-number scale so nothing blurs.
-// Without a clear grid, small few-color images are already dots; anything else is scaled smoothly.
-function gridSprite(pixels, tile, output, size, margin) {
-  const bounds = contentBounds(pixels);
-  if (!bounds) return null;
-  const crop = cropPixels(pixels, bounds);
-  const room = size - margin * 2;
-  let {pixels: dots, period} = PixelTools.restoreGrid(crop);
-  if (period === 1) {
-    if (Math.max(crop.width, crop.height) > room || colorCount(crop) > 64) {
-      const smooth = smoothSprite(pixels, tile, output, size, margin);
-      return smooth && {...smooth, noGrid: true};
-    }
-    dots = crop;
-  }
-  const largest = Math.max(dots.width, dots.height);
-  const factor = Math.floor(room / largest);
-  let placed;
-  if (factor >= 1) placed = PixelTools.resizeNearest(dots, dots.width * factor, dots.height * factor);
-  else {
-    const scale = room / largest;
-    placed = PixelTools.resizeNearest(dots, Math.max(1, Math.round(dots.width * scale)), Math.max(1, Math.round(dots.height * scale)));
-  }
-  const image = new ImageData(size, size);
-  const left = Math.floor((size - placed.width) / 2), top = Math.floor((size - placed.height) / 2);
-  for (let y = 0; y < placed.height; y++) {
-    image.data.set(placed.data.subarray(y * placed.width * 4, (y + 1) * placed.width * 4), ((top + y) * size + left) * 4);
-  }
-  return {image, period, dots: [dots.width, dots.height], shrunk: factor < 1};
 }
 
 function showGrid(source, {xs, ys}) {
@@ -363,7 +227,9 @@ sheetForm.addEventListener('submit', async event => {
   const file = sheetInput.files[0];
   const settings = new FormData(sheetForm);
   const rows = Number(settings.get('rows')), columns = Number(settings.get('columns'));
-  const size = Number(settings.get('size')), margin = Number(settings.get('margin'));
+  const outline = PixelTools.outlineColor(outlineSelect.value, outlineCustom.value);
+  const clean = settings.has('clean');
+  const size = Number(settings.get('size')), margin = PixelTools.fitForOutline(Number(settings.get('margin')), outline);
   const resize = settings.get('resize'), paletteMode = paletteSelect.value;
   const colors = Number(colorsSelect.value);
   sheetError.textContent = '';
@@ -402,9 +268,10 @@ sheetForm.addEventListener('submit', async event => {
       for (let col = 0; col < columns; col++) {
         const x = grid.xs[col], y = grid.ys[row];
         const pixels = context.getImageData(x, y, grid.xs[col + 1] - x, grid.ys[row + 1] - y);
-        if (!grid.transparent) cutBackground(pixels);
+        if (!grid.transparent) PixelTools.cutBackground(pixels);
         const cell = `${row + 1}行${col + 1}列`;
-        const sprite = resize === 'grid' ? gridSprite(pixels, tile, output, size, margin) : smoothSprite(pixels, tile, output, size, margin);
+        const sourceCell = PixelTools.prepareImage(pixels, {resize, cut: 'keep'});
+        const sprite = sourceCell && PixelTools.placeSprite(sourceCell, size, margin, tile, output);
         if (sprite) prepared.push({...sprite, name: `sprite-${pad(row + 1)}-${pad(col + 1)}.png`, cell, row, col});
         else blanks.push(cell);
       }
@@ -416,9 +283,8 @@ sheetForm.addEventListener('submit', async event => {
     if (paletteMode === 'shared' && prepared.length) usedPalette = PixelTools.sharedPalette(prepared.map(item => item.image), colors);
     const items = [];
     for (const item of prepared) {
-      if (usedPalette) PixelTools.mapToPalette(item.image, usedPalette);
-      else PixelTools.reduceOwn(item.image, colors);
-      if (!contentBounds(item.image)) { blanks.push(item.cell); continue; }
+      PixelTools.finishSprite(item.image, {palette: usedPalette, colors, outline, clean});
+      if (!PixelTools.contentBounds(item.image)) { blanks.push(item.cell); continue; }
       const cellCanvas = canvas(size, size);
       cellCanvas.getContext('2d').putImageData(item.image, 0, 0);
       items.push({...item, canvas: cellCanvas});

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ドット絵工房</title>
+  <meta name="description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。">
+  <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ドット絵工房">
+  <meta property="og:description" content="画像をドット絵に変換し、透過PNGで保存できます。素材シートの一括変換や、絵の一部を動かす作業もブラウザでできます。">
+  <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/">
+  <meta property="og:image" content="./og.png">
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./web.css">
+  <script src="./pixel-tools.js" defer></script>
+  <script src="./index.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#workbench">作業に移動</a>
+  <main class="desk web">
+    <nav class="web-nav" aria-label="ドット絵工房">
+      <img src="./favicon.svg" width="32" height="32" alt="">
+      <a href="./index.html" aria-current="page">入口</a>
+      <a href="./image.html">画像1枚</a>
+      <a href="./sheet.html">素材シート</a>
+      <a href="./motion.html">動かす</a>
+    </nav>
+    <header class="web-title">
+      <h1>ドット絵工房</h1>
+      <p>画像はブラウザの中だけで処理し、外部に送りません。</p>
+    </header>
+    <div class="tools" id="workbench">
+      <a href="./image.html" class="entry single">
+        <h2>画像1枚をドット絵に</h2>
+        <p>大きさや色数を見比べて、PNGで保存します。</p>
+        <div class="pair">
+          <figure><img id="original" src="./samples/chest_1.png" width="32" height="32" alt="宝箱"><figcaption>元の絵 · 32 px</figcaption></figure>
+          <figure><canvas id="small" width="16" height="16" aria-label="16色に減らした宝箱"></canvas><figcaption>変換後 · 16 px</figcaption></figure>
+        </div>
+      </a>
+      <a href="./sheet.html" class="entry batch">
+        <h2>素材シートをまとめて変換</h2>
+        <p>行と列で切り分け、配色をそろえてZIPにまとめます。</p>
+        <div class="pair">
+          <figure>
+            <div class="mini-sheet">
+              <img src="./samples/chest_1.png" width="32" height="32" alt=""><img src="./samples/chest_2.png" width="32" height="32" alt="">
+              <img src="./samples/chest_3.png" width="32" height="32" alt=""><img src="./samples/chest_4.png" width="32" height="32" alt="">
+            </div>
+            <figcaption>2行 × 2列</figcaption>
+          </figure>
+          <figure><canvas id="batch" width="68" height="68" aria-label="緑の4色でそろえた宝箱4枚"></canvas><figcaption>緑の4色</figcaption></figure>
+        </div>
+      </a>
+      <a href="./motion.html" class="entry animate">
+        <h2>ドット絵を動かす</h2>
+        <p>動かしたいところを塗って、揺れ方を確かめます。</p>
+        <div class="pair">
+          <figure><img id="still" src="./samples/chest_3.png" width="32" height="32" alt="宝箱"><figcaption>元の絵</figcaption></figure>
+          <figure><canvas id="wind" width="32" height="32" aria-label="ふたが揺れた宝箱"></canvas><figcaption>ふたを揺らす</figcaption></figure>
+        </div>
+      </a>
+    </div>
+    <div class="guide">
+      <section>
+        <h2>使い方</h2>
+        <ol>
+          <li>上の3つから道具を選び、画像を開きます。</li>
+          <li>大きさや色、動かす範囲を調整します。</li>
+          <li>仕上がりを確かめて保存します。</li>
+        </ol>
+      </section>
+      <section>
+        <h2>文章からドット絵を作る</h2>
+        <p>Windows版では「金色の鍵」などの文章から、4つの候補を作れます。</p>
+        <p>必要な空き容量はCPU版で5 GB以上、NVIDIA版で10 GB以上が目安です。</p>
+        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest">Windows版を入手</a>
+      </section>
+    </div>
+    <footer>
+      <p>商用にも使えます。元の素材の権利と<a href="https://github.com/shikasho44/dot-sprite-workshop/blob/main/NOTICE.md">利用条件・出典</a>をご確認ください。</p>
+      <a href="https://fourthplace43.com/tools/pixel-motion-studio/">Pixel Motion Studio</a>
+    </footer>
+  </main>
+</body>
+</html>

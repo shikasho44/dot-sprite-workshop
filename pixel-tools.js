@@ -126,14 +126,19 @@ const PixelTools = (() => {
     return (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
   }
 
+  function nearestColor(rgb, palette) {
+    let best = palette[0], bestDistance = Infinity;
+    for (const candidate of palette) {
+      const d = distance(rgb[0], rgb[1], rgb[2], candidate);
+      if (d < bestDistance) { bestDistance = d; best = candidate; }
+    }
+    return best;
+  }
+
   function mapToPalette(pixels, palette) {
     const byColor = hardenAlpha(pixels);
     for (const {rgb, pixels: offsets} of byColor.values()) {
-      let best = palette[0], bestDistance = Infinity;
-      for (const candidate of palette) {
-        const d = distance(rgb[0], rgb[1], rgb[2], candidate);
-        if (d < bestDistance) { bestDistance = d; best = candidate; }
-      }
+      const best = nearestColor(rgb, palette);
       for (const p of offsets) pixels.data.set(best, p);
     }
   }
@@ -334,6 +339,262 @@ const PixelTools = (() => {
     return {data, width, height};
   }
 
+  function readBackground(data, width, height) {
+    const channels = [[], [], []];
+    for (let i = 0; i < 64; i++) {
+      const x = Math.floor(i * (width - 1) / 63);
+      const y = Math.floor(i * (height - 1) / 63);
+      for (const index of [x, (height - 1) * width + x, y * width, y * width + width - 1]) {
+        if (data[index * 4 + 3] < 245) continue;
+        channels.forEach((channel, c) => channel.push(data[index * 4 + c]));
+      }
+    }
+    return channels.map(channel => channel.sort((a, b) => a - b)[Math.floor(channel.length / 2)] ?? 255);
+  }
+
+  function colorDistance(data, p, [r, g, b]) {
+    return Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b));
+  }
+
+  function cutBackground(pixels) {
+    const {data, width, height} = pixels;
+    const background = readBackground(data, width, height);
+    const count = width * height;
+    const candidates = new Uint8Array(count);
+    const queue = new Int32Array(count);
+    for (let p = 0; p < count; p++) {
+      if (colorDistance(data, 4 * p, background) <= 32) candidates[p] = 1;
+    }
+
+    function flood(start, outer) {
+      let end = 0;
+      function add(p) {
+        if (candidates[p] !== 1) return;
+        if (!outer && colorDistance(data, p * 4, background) > 8) return;
+        candidates[p] = 2;
+        queue[end++] = p;
+      }
+      add(start);
+      for (let i = 0; i < end; i++) {
+        const p = queue[i], x = p % width;
+        if (x) add(p - 1);
+        if (x < width - 1) add(p + 1);
+        if (p >= width) add(p - width);
+        if (p < count - width) add(p + width);
+      }
+      if (outer || end >= Math.max(12, Math.floor(count / 450))) {
+        for (let i = 0; i < end; i++) data[queue[i] * 4 + 3] = 0;
+      }
+    }
+    for (let x = 0; x < width; x++) {
+      flood(x, true);
+      flood(count - width + x, true);
+    }
+    for (let y = 1; y < height - 1; y++) {
+      flood(y * width, true);
+      flood(y * width + width - 1, true);
+    }
+    for (let p = 0; p < count; p++) {
+      if (candidates[p] === 1) flood(p, false);
+    }
+  }
+
+  function contentBounds({data, width, height}) {
+    let left = width, top = height, right = -1, bottom = -1;
+    for (let y = 0, p = 3; y < height; y++) {
+      for (let x = 0; x < width; x++, p += 4) {
+        if (data[p] < 85) continue;
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+    return right < left ? null : [left, top, right + 1 - left, bottom + 1 - top];
+  }
+
+  function cropPixels({data, width}, [left, top, w, h]) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) out.set(data.subarray(((top + y) * width + left) * 4, ((top + y) * width + left + w) * 4), y * w * 4);
+    return {data: out, width: w, height: h};
+  }
+
+  function colorCount({data}) {
+    const seen = new Set();
+    for (let p = 0; p < data.length && seen.size <= 64; p += 4) {
+      if (data[p + 3] >= 128) seen.add((data[p] << 16) | (data[p + 1] << 8) | data[p + 2]);
+    }
+    return seen.size;
+  }
+
+  function smoothSprite(source, tile, output, size, margin) {
+    const {pixels, bounds} = source;
+    const [, , w, h] = bounds;
+    const context = output.getContext('2d', {willReadFrequently: true});
+    // The sheet reuses one scratch canvas. Single-image previews reuse one upload.
+    if (!tile && source.tile) tile = source.tile;
+    else {
+      if (!tile) source.tile = tile = canvas(1, 1);
+      tile.width = pixels.width;
+      tile.height = pixels.height;
+      const input = pixels instanceof ImageData ? pixels : new ImageData(pixels.data, pixels.width, pixels.height);
+      tile.getContext('2d').putImageData(input, 0, 0);
+    }
+    context.clearRect(0, 0, size, size);
+    const scale = (size - margin * 2) / Math.max(w, h);
+    const outWidth = Math.max(1, Math.round(w * scale));
+    const outHeight = Math.max(1, Math.round(h * scale));
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(tile, ...bounds, Math.floor((size - outWidth) / 2), Math.floor((size - outHeight) / 2), outWidth, outHeight);
+    return {image: context.getImageData(0, 0, size, size)};
+  }
+
+  function hasTransparency(data) {
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 48) return true;
+    }
+    return false;
+  }
+
+  // A single cutout and grid search serve all preview sizes.
+  function prepareImage(input, {cut = 'auto', resize = 'smooth'} = {}) {
+    let pixels = input;
+    if (cut === 'auto' && !hasTransparency(input.data)) {
+      pixels = {width: input.width, height: input.height, data: input.data.slice()};
+      cutBackground(pixels);
+    }
+    const bounds = contentBounds(pixels);
+    if (!bounds) return null;
+    if (resize !== 'grid') return {pixels, bounds};
+    const {pixels: dots, period} = restoreGrid(cropPixels(pixels, bounds));
+    return {pixels, bounds, dots, period};
+  }
+
+  function placeSprite(source, size, margin, tile, output) {
+    const {dots, period} = source;
+    const room = size - margin * 2;
+    if (!dots || (period === 1 && (Math.max(dots.width, dots.height) > room || colorCount(dots) > 64))) {
+      const sprite = smoothSprite(source, tile, output || canvas(size, size), size, margin);
+      return {...sprite, noGrid: Boolean(dots)};
+    }
+    const largest = Math.max(dots.width, dots.height);
+    const factor = Math.floor(room / largest);
+    let placed;
+    if (factor >= 1) placed = resizeNearest(dots, dots.width * factor, dots.height * factor);
+    else {
+      const scale = room / largest;
+      placed = resizeNearest(dots, Math.max(1, Math.round(dots.width * scale)), Math.max(1, Math.round(dots.height * scale)));
+    }
+    const image = typeof ImageData === 'undefined'
+      ? {width: size, height: size, data: new Uint8ClampedArray(size * size * 4)}
+      : new ImageData(size, size);
+    const left = Math.floor((size - placed.width) / 2), top = Math.floor((size - placed.height) / 2);
+    for (let y = 0; y < placed.height; y++) {
+      image.data.set(placed.data.subarray(y * placed.width * 4, (y + 1) * placed.width * 4), ((top + y) * size + left) * 4);
+    }
+    return {image, period, dots: [dots.width, dots.height], shrunk: factor < 1};
+  }
+
+  function outlineColor(value, custom) {
+    if (value === 'none') return null;
+    return hexToRgb(value === 'custom' ? custom : value);
+  }
+
+  function fitForOutline(margin, outline = true) {
+    return outline ? Math.max(1, margin) : margin;
+  }
+
+  function neighbors(index, width, height, corners, visit) {
+    const x = index % width, y = Math.floor(index / width);
+    for (let dy = -1; dy <= 1; dy++) {
+      if (y + dy < 0 || y + dy >= height) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (x + dx < 0 || x + dx >= width || (!dx && !dy) || (!corners && dx && dy)) continue;
+        visit(index + dy * width + dx);
+      }
+    }
+  }
+
+  function addOutline(pixels, rgb, {corners = false} = {}) {
+    const {width, height, data} = pixels;
+    const original = data.slice();
+    for (let i = 0; i < width * height; i++) {
+      if (!original[i * 4 + 3]) continue;
+      neighbors(i, width, height, corners, j => {
+        if (original[j * 4 + 3]) return;
+        data.set(rgb, j * 4);
+        data[j * 4 + 3] = 255;
+      });
+    }
+    return pixels;
+  }
+
+  function removeSpecks(pixels, maxSize = 1) {
+    const {width, height, data} = pixels;
+    const seen = new Uint8Array(width * height);
+    const queue = [];
+    function add(i) {
+      if (seen[i] || !data[i * 4 + 3]) return;
+      seen[i] = 1;
+      queue.push(i);
+    }
+    for (let i = 0; i < seen.length; i++) {
+      if (seen[i] || !data[i * 4 + 3]) continue;
+      queue.length = 0;
+      add(i);
+      // Diagonal strokes belong to the same sprite.
+      for (let k = 0; k < queue.length; k++) neighbors(queue[k], width, height, true, add);
+      if (queue.length <= maxSize) for (const j of queue) data.fill(0, j * 4, j * 4 + 4);
+    }
+    return pixels;
+  }
+
+  function cleanDots(pixels) {
+    const {width, height, data} = pixels;
+    const original = data.slice();
+    const key = i => (original[i * 4] << 16) | (original[i * 4 + 1] << 8) | original[i * 4 + 2];
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const i = y * width + x;
+        if (!original[i * 4 + 3]) continue;
+        const counts = new Map();
+        let isolated = true, majority;
+        neighbors(i, width, height, true, j => {
+          if (!original[j * 4 + 3] || key(j) === key(i)) isolated = false;
+          const color = key(j);
+          const count = (counts.get(color) || 0) + 1;
+          counts.set(color, count);
+          if (count >= 5) majority = j;
+        });
+        if (isolated && majority !== undefined) data.set(original.subarray(majority * 4, majority * 4 + 3), i * 4);
+      }
+    }
+    return pixels;
+  }
+
+  function finishSprite(image, {colors = 16, palette, outline, clean, smoothDots}) {
+    if (palette) mapToPalette(image, palette);
+    else reduceOwn(image, colors);
+    if (clean) removeSpecks(image);
+    if (smoothDots) cleanDots(image);
+    if (outline) addOutline(image, palette ? nearestColor(outline, palette) : outline);
+  }
+
+  function convertPrepared(source, options = {}) {
+    if (!source) return null;
+    const {size = 32, margin = 2, outline = null} = options;
+    const inset = fitForOutline(margin, outline);
+    const sprite = placeSprite(source, size, inset);
+    finishSprite(sprite.image, options);
+    const colors = sharedPalette([sprite.image], Infinity);
+    const shrunk = sprite.shrunk ?? (Math.max(source.bounds[2], source.bounds[3]) > size - inset * 2);
+    return {...sprite, gridFound: sprite.period > 1, shrunk, colors};
+  }
+
+  function convertImage(pixels, options = {}) {
+    return convertPrepared(prepareImage(pixels, options), options);
+  }
+
   // ---- ZIP (stored; PNGs are already compressed)
 
   const crcTable = Uint32Array.from({length: 256}, (_, index) => {
@@ -455,6 +716,9 @@ const PixelTools = (() => {
 
   return {
     PRESETS, hexToRgb, rgbToHex, parsePaletteText, paletteFromPixels, readPaletteFile,
+    readBackground, colorDistance, hasTransparency, cutBackground, contentBounds, cropPixels,
+    prepareImage, placeSprite, finishSprite, convertImage, convertPrepared,
+    outlineColor, fitForOutline, addOutline, removeSpecks, cleanDots,
     reduceOwn, mapToPalette, sharedPalette, countColors, restoreGrid, resizeNearest,
     crc32, makeZip, canvas, scaled, toBlob, packSheet, download,
   };
