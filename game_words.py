@@ -17,8 +17,8 @@ bow: 弓 ゆみ
 bow and arrow: 弓矢 弓と矢
 arrow: 矢
 crossbow: ボウガン クロスボウ
-wizard staff: 杖 つえ 魔法の杖 魔法使いの杖 ロッド
-magic wand: ワンド 魔法のステッキ
+wizard staff: 杖 つえ 魔法使いの杖 ロッド
+magic wand: 魔法の杖 ワンド 魔法のステッキ
 hammer: ハンマー 金づち 金槌 トンカチ
 mace: メイス 棍棒 こん棒
 pickaxe: つるはし ツルハシ ピッケル

@@ -30,8 +30,11 @@ async function startWorkshop(port, data) {
   const state = {child, log: ''};
   child.stdout.on('data', chunk => state.log += chunk);
   child.stderr.on('data', chunk => state.log += chunk);
-  for (let i = 0; !state.log.includes('Pixel Sprite Maker:'); i++) {
-    if (i > 200 || child.exitCode !== null) throw new Error('工房が起動しませんでした\n' + state.log);
+  for (let i = 0; !state.log.includes(`http://127.0.0.1:${port}/`); i++) {
+    if (i > 200 || child.exitCode !== null) {
+      child.kill();
+      throw new Error('工房が起動しませんでした\n' + state.log);
+    }
     await wait(100);
   }
   return state;

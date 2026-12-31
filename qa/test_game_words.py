@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import game_words
 
 KNOWN = {
-    '盾': 'shield', 'きのこ': 'mushroom', 'おばけ': 'ghost', 'スライム': 'slime', '魔法の杖': 'wizard staff',
+    '盾': 'shield', 'きのこ': 'mushroom', 'おばけ': 'ghost', 'スライム': 'slime', '魔法の杖': 'magic wand', '魔法使いの杖': 'wizard staff',
     '古い魔導書': 'old spellbook', '赤い薬瓶': 'red potion bottle', '木の盾': 'wooden shield', '黒猫': 'black cat',
     '小さな赤いきのこ': 'small red mushroom', '青い宝石。': 'blue gem', ' 金色の鍵 ': 'golden key',
     'きのこの家': 'mushroom house', '月とこうもり': 'moon and bat', '剣を持った骸骨': 'skeleton holding sword',
