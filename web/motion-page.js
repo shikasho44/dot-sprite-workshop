@@ -1,11 +1,12 @@
 'use strict';
 
-(() => {
+(async () => {
+  await WorkshopI18n.ready;
   const error = document.querySelector('#receive-error');
   const samples = document.querySelectorAll('[data-sample]');
   const input = document.querySelector('#motion-input');
   if (typeof MotionTools === 'undefined') {
-    error.textContent = '動きの道具を読み込めませんでした。';
+    error.textContent = t('motion.unavailable');
     input.disabled = true;
     for (const sample of samples) sample.disabled = true;
     return;
@@ -30,7 +31,7 @@
         document.querySelector('#motion-effect').value = sample.dataset.sample;
         receive(new File([blob], 'sample.png', {type: 'image/png'}));
       } catch {
-        error.textContent = '見本を開けませんでした。手元のPNGを選んでください。';
+        error.textContent = t('motion.sampleError');
       }
     });
   }
@@ -41,6 +42,6 @@
     if (!transfer) throw new Error();
     receive(transfer.files[0]);
   } catch {
-    error.textContent = '絵を受け取れませんでした。PNGを保存して、ここで開いてください。';
+    error.textContent = t('motion.receiveError');
   }
 })();

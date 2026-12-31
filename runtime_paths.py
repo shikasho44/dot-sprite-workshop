@@ -1,5 +1,7 @@
 """Resolve installed assets, with a fallback for the original development workspace."""
 
+from localization import MessageError
+
 import os
 from pathlib import Path
 
@@ -25,9 +27,9 @@ COMFY = Path(os.environ.get('SPRITE_COMFYUI') or DATA / 'ComfyUI').resolve()
 def choose_device(torch):
     requested = os.environ.get('SPRITE_DEVICE', 'auto').lower()
     if requested not in {'auto', 'cpu', 'cuda'}:
-        raise ValueError('SPRITE_DEVICE は auto、cpu、cuda のいずれかにしてください。')
+        raise MessageError('error.device')
     if requested == 'cuda' and not torch.cuda.is_available():
-        raise ValueError('CUDAを使えません。CPU版のセットアップを試してください。')
+        raise MessageError('error.cuda')
     device = 'cuda' if requested != 'cpu' and torch.cuda.is_available() else 'cpu'
     if device == 'cpu':
         torch.set_num_threads(min(8, os.cpu_count() or 1))

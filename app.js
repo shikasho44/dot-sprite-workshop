@@ -8,7 +8,6 @@ const closeness = document.querySelector('#closeness');
 const closenessField = document.querySelector('#closeness-field');
 const variationSource = document.querySelector('#variation-source');
 const variationBack = document.querySelector('#variation-back');
-const disconnected = '接続が切れました。起動ウィンドウを確認してください。';
 const promptField = document.querySelector('#prompt');
 const submit = document.querySelector('#submit');
 const status = document.querySelector('#status');
@@ -25,7 +24,7 @@ const textExamples = document.querySelector('#text-examples');
 const modelNotice = document.querySelector('#model-notice');
 const promptLabel = document.querySelector('label[for="prompt"]');
 const JAPANESE = /[぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ々]/;
-const MODEL_LABELS = {'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16', translation: '日英翻訳'};
+const MODEL_LABELS = {'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16', get translation() { return t('app.translator'); }};
 let imageEdit = false;
 // null until /capabilities answers. Older servers do not report models; treat them as installed.
 let installed = null;
@@ -42,11 +41,11 @@ function makeTiles(images, filePrefix) {
     const link = node.querySelector('a');
     const number = index + 1;
     image.src = url;
-    image.alt = `候補 ${number}`;
-    node.querySelector('span').textContent = String(number).padStart(2, '0');
+    image.alt = t('app.candidate', {number});
+    node.querySelector('span').textContent = WorkshopI18n.index(number);
     link.href = url;
     link.download = `${filePrefix}-${number}.png`;
-    link.setAttribute('aria-label', `候補 ${number} をPNGで保存`);
+    link.setAttribute('aria-label', t('app.saveCandidate', {number}));
     return node;
   });
 }
@@ -64,7 +63,7 @@ function batchTiles(batch, data, prompt, prefix = `${batch.model}-${batch.seed}`
   if (canVary(batch)) nodes.forEach((node, index) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = '似た別案';
+    button.textContent = t('app.variation');
     button.dataset.generates = '';
     button.disabled = submit.disabled;
     button.addEventListener('click', () => {
@@ -77,8 +76,10 @@ function batchTiles(batch, data, prompt, prefix = `${batch.model}-${batch.seed}`
 }
 
 function batchDetails(batch) {
-  const loading = batch.load_seconds ? ` · 初回読込 ${batch.load_seconds.toFixed(2)}秒` : '';
-  return `${batch.size} × ${batch.size} px · 生成 ${batch.seconds.toFixed(2)}秒${loading}`;
+  const vars = {size: batch.size, seconds: WorkshopI18n.decimal(batch.seconds, 2)};
+  return batch.load_seconds
+    ? t('app.coldTime', {...vars, loading: WorkshopI18n.decimal(batch.load_seconds, 2)})
+    : t('app.time', vars);
 }
 
 function resultGroup(name, details, items) {
@@ -101,11 +102,12 @@ function showBatches(data, prompt) {
     return;
   }
   const comparing = data.model === 'compare';
-  const edited = data.translation_edited ? ' · 英訳を手直し' : '';
+  const edited = data.translation_edited;
   results.className = comparing ? 'comparison' : 'tiles';
   if (!comparing) {
     results.replaceChildren(...batchTiles(data, data, prompt));
-    status.textContent = `${modelName(data.model)} · ${batchDetails(data)}${edited}`;
+    status.textContent = t(edited ? 'app.summaryEdited' : 'app.summary',
+      {model: modelName(data.model), details: batchDetails(data)});
     return;
   }
   results.replaceChildren(...data.batches.map(batch => {
@@ -113,37 +115,37 @@ function showBatches(data, prompt) {
     group.dataset.model = batch.model;
     return group;
   }));
-  status.textContent = '2モデル · 計8案' + edited;
+  status.textContent = t(edited ? 'app.comparedEdited' : 'app.compared');
 }
 
 function finishNote(data) {
   const size = data.size || 32;
   const finish = data.finish;
-  if (!finish) return `${size} × ${size} px`;
-  const palette = finish.palette ? ` · 配色${finish.palette.length}色` : '';
-  return `${size} × ${size} px · ${finish.colors}色まで${palette}`;
+  if (!finish) return t('common.dimensions', {width: size, height: size});
+  const vars = {size, colors: finish.colors};
+  return finish.palette ? t('finish.summaryPalette', {...vars, count: finish.palette.length}) : t('finish.summary', vars);
 }
 
 function showReference(data) {
   const note = finishNote(data);
   const groups = [
-    ['変換見本', `元の形と色を残した${note}`,
+    [t('app.converted'), t('app.preserved', {note}),
       makeTiles(['data:image/png;base64,' + data.original], `original-${data.seed}`)],
   ];
   if (data.images.length) {
-    groups.push(['AIで描き直した4案', `FLUX.2 Klein 4B · ${note} · ${data.seconds.toFixed(1)}秒`,
+    groups.push([t('app.redrawn'), t('app.redrawTime', {note, seconds: WorkshopI18n.decimal(data.seconds, 1)}),
       makeTiles(data.images.map(image => 'data:image/png;base64,' + image), `reference-${data.seed}`)]);
   }
   results.className = 'reference-results';
   results.replaceChildren(...groups.map(([name, detail, items]) => resultGroup(name, detail, items)));
-  status.textContent = data.images.length ? '変換見本1枚 · AI 4案' : `変換見本1枚 · ${note}`;
+  status.textContent = data.images.length ? t('app.redrawResult') : t('app.convertResult', {note});
 }
 
 function referenceData(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result.split(',')[1]);
-    reader.onerror = () => reject(new Error('画像を読み込めませんでした。'));
+    reader.onerror = () => reject(new Error(t('app.readError')));
     reader.readAsDataURL(file);
   });
 }
@@ -158,10 +160,10 @@ function setReferenceFile(file) {
 function seedControl(seed, use) {
   const row = document.createElement('div');
   row.className = 'seed-control';
-  row.append(`番号 ${seed}`);
+  row.append(t('app.seedValue', {seed}));
   const button = document.createElement('button');
   button.type = 'button';
-  button.textContent = 'この番号を使う';
+  button.textContent = t('app.useSeed');
   button.addEventListener('click', () => {
     use();
     seedField.value = String(seed);
@@ -198,7 +200,7 @@ function showGeneration(data, prompt, input = null, previous = null) {
   if (!variationSource.hidden) {
     variationSource.querySelector('img').src = 'data:image/png;base64,' + input.data;
     variationSource.querySelector('strong').textContent = input.candidate
-      ? `候補 ${String(input.candidate).padStart(2, '0')} に似た別案` : '元の絵に似た別案';
+      ? t('app.fromCandidate', {index: WorkshopI18n.index(input.candidate)}) : t('app.fromOriginal');
     variationBack.hidden = !previous && !input.parent;
     closeness.value = data.variation.closeness;
   }
@@ -221,7 +223,7 @@ variationBack.addEventListener('click', async () => {
       const stored = await projectAPI.entry(input.parent);
       const parent = stored.data.result;
       const batches = parent?.batches || [parent];
-      if (!batches.some(batch => batch?.images?.includes(input.data))) throw new Error('元の候補が見つかりません。');
+      if (!batches.some(batch => batch?.images?.includes(input.data))) throw new Error(t('app.noParent'));
       restoreGeneration(stored.data, stored.id);
     } catch (error) { generationError(error); }
     finally { setBusy(false); }
@@ -243,7 +245,9 @@ function restoreGeneration(saved, id) {
   showGeneration(data, saved.prompt || '', saved.input);
 }
 
-results.replaceChildren(...makeTiles(Array.from({length: 4}, (_, i) => `/sample/${i + 1}.png`), 'sample-chest'));
+WorkshopI18n.ready.then(() => {
+  results.replaceChildren(...makeTiles(Array.from({length: 4}, (_, i) => `/sample/${i + 1}.png`), 'sample-chest'));
+});
 
 // ---- Finish options for "画像から作る"
 const finishSize = document.querySelector('#finish-size');
@@ -257,9 +261,11 @@ const finishFileField = document.querySelector('#finish-file-field');
 const finishFile = document.querySelector('#finish-file');
 const finishSwatches = document.querySelector('#finish-swatches');
 let finishCustom = null;
-for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
-  finishPalette.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
-}
+WorkshopI18n.ready.then(() => {
+  for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
+    finishPalette.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
+  }
+});
 
 function finishPaletteColors() {
   const value = finishPalette.value;
@@ -296,9 +302,9 @@ finishFile.addEventListener('change', async () => {
 
 function finishSettings() {
   const size = Number(finishSize.value), margin = Number(finishMargin.value);
-  if (size - margin * 2 < 8) throw new Error('余白を減らすか、大きさを大きくしてください。');
+  if (size - margin * 2 < 8) throw new Error(t('finish.room'));
   const palette = finishPaletteColors();
-  if (finishPalette.value === 'file' && !palette) throw new Error('配色ファイルを選んでください。');
+  if (finishPalette.value === 'file' && !palette) throw new Error(t('finish.choose'));
   return {
     size, margin, colors: Number(finishColors.value), palette: palette ? palette.map(PixelTools.rgbToHex) : null,
     cut: finishCut.value, outline: finishOutline.value === 'none' ? null : finishOutline.value, clean: finishClean.checked,
@@ -362,7 +368,7 @@ saveZip.addEventListener('click', async () => {
     PixelTools.download(await PixelTools.makeZip(entries), filename);
   } catch (error) {
     status.classList.add('error');
-    status.textContent = error.message || 'ZIPを作れませんでした。';
+    status.textContent = error.message || t('save.zipError');
   } finally { saveZip.disabled = false; batchMode.updateSelection(); }
 });
 
@@ -379,7 +385,7 @@ saveSheet.addEventListener('click', async () => {
     PixelTools.download(await PixelTools.toBlob(sheet), filename);
   } catch (error) {
     status.classList.add('error');
-    status.textContent = error.message || 'シートを作れませんでした。';
+    status.textContent = error.message || t('save.sheetError');
   } finally { saveSheet.disabled = false; batchMode.updateSelection(); }
 });
 
@@ -400,7 +406,7 @@ function syncModels() {
     if (!available && !badge) {
       badge = document.createElement('em');
       badge.className = 'missing';
-      badge.textContent = '未導入';
+      badge.textContent = t('app.missing');
       label.querySelector('span').firstChild.after(badge);
     }
     if (available) badge?.remove();
@@ -416,16 +422,11 @@ function syncModels() {
   }
   const missing = ['pixelart-50m', 'ubanova-16', 'translation'].filter(name => installed[name] === false);
   const anyTextModel = installed['pixelart-50m'] || installed['ubanova-16'];
-  const lines = [];
-  if (missing.length === 1 && missing[0] === 'translation') {
-    lines.push('日英翻訳のモデルが見つかりません。英語で入力すれば生成できます。');
-  } else if (missing.length) {
-    // Name every missing model in one sentence.
-    lines.push(`${missing.map(name => MODEL_LABELS[name]).join('・')}のモデルがこのPCに見つかりません。`);
-    if (missing.includes('translation') && anyTextModel) lines.push('日本語は使えませんが、英語で入力すれば生成できます。');
-  }
-  modelNotice.textContent = lines.length ? lines.join('') + repairHint : '';
-  modelNotice.hidden = !lines.length;
+  const vars = {models: missing.map(name => MODEL_LABELS[name]).join(t('common.list')), hint: repairHint};
+  modelNotice.hidden = !missing.length;
+  modelNotice.textContent = !missing.length ? '' : missing.length === 1 && missing[0] === 'translation'
+    ? t('app.translatorMissing', vars)
+    : t(missing.includes('translation') && anyTextModel ? 'app.englishAvailable' : 'app.missingModels', vars);
 }
 
 function textGenerationBlocked() {
@@ -449,16 +450,16 @@ function syncGenerator() {
   document.querySelector('#prompt-hint').hidden = previewOnly || batch;
   promptLabel.hidden = promptField.hidden = previewOnly || batch;
   promptField.required = !promptField.hidden;
-  promptLabel.textContent = imageMode ? '画像に加えたい変更' : '描きたいもの';
-  promptField.placeholder = imageMode ? '例　金色に…' : '例　金色の鍵…';
-  submit.textContent = batch ? 'まとめて作る' : imageMode ? (previewOnly ? '変換見本を作る' : '見本と4案を生成')
-    : (values.get('model') === 'compare' ? '各4案を生成' : '4案を生成');
-  if (!imageMode && textGenerationBlocked()) submit.textContent = 'モデルを入れると生成できます';
+  promptLabel.textContent = imageMode ? t('app.changes') : t('app.prompt');
+  promptField.placeholder = imageMode ? t('app.changeHint') : t('app.promptExample');
+  submit.textContent = batch ? t('app.batch') : imageMode ? (previewOnly ? t('app.convert') : t('app.redraw'))
+    : (values.get('model') === 'compare' ? t('app.both') : t('app.generate'));
+  if (!imageMode && textGenerationBlocked()) submit.textContent = t('app.install');
 }
-workshopCapabilities.then(value => {
+Promise.all([workshopCapabilities, WorkshopI18n.ready]).then(([value]) => {
   imageEdit = value.image_edit === true;
   if (value.models && typeof value.models === 'object') installed = value.models;
-  repairHint = typeof value.repair_hint === 'string' ? value.repair_hint : '';
+  repairHint = value.repair_hint ? t('app.repair') : '';
   syncGenerator();
 });
 form.addEventListener('change', event => {
@@ -486,7 +487,7 @@ function setBusy(busy) {
 
 function generationError(error) {
   status.classList.add('error');
-  status.textContent = error instanceof TypeError ? disconnected : error.message;
+  status.textContent = error instanceof TypeError ? t('app.disconnected') : error.message;
 }
 
 function requestedSeed() {
@@ -511,7 +512,7 @@ async function requestGeneration(endpoint, request, input = null, previous = nul
 async function runVariation(data, prompt, input, distance, previous) {
   if (submit.disabled) return;
   if (!seedField.reportValidity()) return;
-  status.textContent = '似た別案を4案作っています…';
+  status.textContent = t('app.varying');
   document.querySelector('#results-title').focus();
   await requestGeneration('/generate-variation', {
     prompt, english: data.translation || undefined, translation_edited: !!data.translation_edited,
@@ -525,7 +526,7 @@ async function repeatGeneration(saved) {
   selectSource(result.model, prompt);
   seedField.value = '';
   if (result.variation) return runVariation(result, prompt, input, result.variation.closeness, null);
-  status.textContent = '同じ指示で作り直しています…';
+  status.textContent = t('app.repeating');
   await requestGeneration('/generate', {
     model: result.model, prompt, english: result.translation_edited ? result.translation : undefined,
   });
@@ -548,7 +549,7 @@ async function runGeneration(english = null) {
   const prompt = promptField.value.trim();
   if (!isReference && textGenerationBlocked()) {
     status.classList.add('error');
-    status.textContent = modelNotice.textContent || 'モデルを選んでください。';
+    status.textContent = modelNotice.textContent || t('app.selectModel');
     return;
   }
   if (values.get('mode') === 'batch') return batchMode.start(values.get('model'));
@@ -559,12 +560,12 @@ async function runGeneration(english = null) {
   }
   if (!isReference && english === null && installed?.translation === false && JAPANESE.test(prompt)) {
     status.classList.add('error');
-    status.textContent = '日英翻訳のモデルが見つかりません。英語で入力してください。' + repairHint;
+    status.textContent = t('app.englishRequired', {hint: repairHint});
     return;
   }
   const file = referenceInput.files[0];
   if (isReference && (!file || file.size > 10 * 1024 * 1024)) {
-    referenceError.textContent = file ? '10 MB以下の画像を選んでください。' : '元画像を選んでください。';
+    referenceError.textContent = file ? t('error.imageSize') : t('app.chooseImage');
     referenceInput.focus();
     return;
   }
@@ -576,9 +577,9 @@ async function runGeneration(english = null) {
     }
   }
   status.classList.remove('error');
-  status.textContent = english !== null ? '直した英訳で作り直しています…'
-    : isReference ? (previewOnly ? '変換見本を作成中…' : '画像をもとに4案を生成中…')
-      : '処理中… 初回はモデルを読み込みます';
+  status.textContent = english !== null ? t('app.editing')
+    : isReference ? (previewOnly ? t('app.converting') : t('app.drawing'))
+      : t('app.processing');
   const request = {prompt};
   if (!previewOnly) request.seed = requestedSeed();
   if (english !== null && !previewOnly) request.english = english;
@@ -609,7 +610,7 @@ translation.addEventListener('submit', event => {
   const english = translationText.value.trim();
   if (!currentView?.data?.translation) return;
   if (!english || JAPANESE.test(english)) {
-    translationText.setCustomValidity('英語で入力してください。');
+    translationText.setCustomValidity(t('app.useEnglish'));
     translationText.reportValidity();
     return;
   }

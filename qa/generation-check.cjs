@@ -11,7 +11,7 @@ const idle = page => page.waitForFunction(() => !document.querySelector('#submit
 const parts = process.argv.slice(2).filter(name => name in checks);
 
 async function open(browser, base) {
-  const page = await browser.newPage({viewport: {width: 1280, height: 900}, acceptDownloads: true});
+  const page = await browser.newPage({locale: 'ja-JP', viewport: {width: 1280, height: 900}, acceptDownloads: true});
   page.setDefaultTimeout(150000);
   watchConsole(page, errors);
   await page.goto(base + '/');

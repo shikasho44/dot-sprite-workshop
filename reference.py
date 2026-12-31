@@ -1,5 +1,7 @@
 """Prepare a local reference image, run editing, and finish transparent sprites."""
 
+from localization import MessageError
+
 import base64
 from binascii import Error as Base64Error
 from io import BytesIO
@@ -29,7 +31,7 @@ def editing_available():
             (COMFY / 'comfy' / 'sd.py').is_file() and all(path.is_file() for path in WEIGHTS.values()))
 
 
-class ReferenceError(ValueError):
+class ReferenceError(MessageError):
     """A reference-mode error the user can resolve in the app."""
 
 
@@ -37,15 +39,15 @@ def load_input(data):
     try:
         raw = base64.b64decode(data, validate=True)
         if len(raw) > MAX_IMAGE_BYTES:
-            raise ReferenceError('10 MB以下の画像を選んでください。')
+            raise ReferenceError('error.imageSize')
         with Image.open(BytesIO(raw)) as source:
             if source.format not in {'PNG', 'JPEG', 'WEBP'}:
-                raise ReferenceError('PNG・JPEG・WebPから選んでください。')
+                raise ReferenceError('error.format')
             if source.width * source.height > 20_000_000:
-                raise ReferenceError('2,000万画素以下の画像を選んでください。')
+                raise ReferenceError('error.area')
             image = ImageOps.exif_transpose(source).convert('RGBA')
     except (Base64Error, UnidentifiedImageError, Image.DecompressionBombError, OSError) as exc:
-        raise ReferenceError('画像を読み込めませんでした。PNG・JPEG・WebPを選び直してください。') from exc
+        raise ReferenceError('error.imageRead') from exc
     image.thumbnail((640, 640), Image.Resampling.LANCZOS)
     return image
 
@@ -99,15 +101,15 @@ def remove_background(image, *, generated=False, holes='auto'):
             try:
                 cv2.grabCut(np.ascontiguousarray(rgba[..., :3]), mask, bounds, *models, 3, cv2.GC_INIT_WITH_RECT)
             except cv2.error as exc:
-                raise ReferenceError('背景を判別できませんでした。透過PNGか、単色背景の画像を使ってください。') from exc
+                raise ReferenceError('error.background') from exc
             remove = (mask == cv2.GC_BGD) | (mask == cv2.GC_PR_BGD)
         else:
-            raise ReferenceError('画像が小さすぎて背景を判別できませんでした。')
+            raise ReferenceError('error.tiny')
         alpha[remove] = 0
     mask = Image.fromarray((alpha >= 85).astype(np.uint8) * 255)
     bounds = mask.getbbox()
     if bounds is None or min(bounds[2] - bounds[0], bounds[3] - bounds[1]) < 3:
-        raise ReferenceError('被写体を切り抜けませんでした。輪郭が見える画像を選んでください。')
+        raise ReferenceError('error.subject')
     return Image.fromarray(rgba).crop(bounds)
 
 
@@ -129,26 +131,26 @@ def parse_finish(raw):
     if raw is None:
         return dict(DEFAULT_FINISH)
     if not isinstance(raw, dict):
-        raise ReferenceError('仕上がりの設定を確認してください。')
+        raise ReferenceError('error.finish')
     size, margin, colors = raw.get('size', 32), raw.get('margin', 2), raw.get('colors', 16)
     if (type(size) is not int or size not in SIZES or type(margin) is not int or not 0 <= margin <= 8
             or size - margin * 2 < 8 or type(colors) is not int or colors not in COLOR_COUNTS):
-        raise ReferenceError('大きさ・余白・色数を選び直してください。')
+        raise ReferenceError('error.dimensions')
     palette = raw.get('palette')
     if palette is not None:
         if (not isinstance(palette, list) or not 2 <= len(palette) <= 256
                 or not all(isinstance(c, str) and len(c) == 7 and c[0] == '#' for c in palette)):
-            raise ReferenceError('配色は2〜256色の #RRGGBB で指定してください。')
+            raise ReferenceError('error.paletteCount')
         try:
             palette = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in palette]
         except ValueError:
-            raise ReferenceError('配色は #RRGGBB で指定してください。') from None
+            raise ReferenceError('error.hex') from None
     cut, clean, outline = raw.get('cut', 'auto'), raw.get('clean', False), raw.get('outline')
     if cut not in CUTS or type(clean) is not bool:
-        raise ReferenceError('背景と仕上げの設定を選び直してください。')
+        raise ReferenceError('error.cut')
     if outline is not None:
         if not isinstance(outline, str) or not re.fullmatch('#[0-9a-fA-F]{6}', outline):
-            raise ReferenceError('外枠の色は #RRGGBB で指定してください。')
+            raise ReferenceError('error.outline')
         outline = tuple(int(outline[i:i + 2], 16) for i in (1, 3, 5))
     return {'size': size, 'margin': margin, 'colors': colors, 'palette': palette,
             'cut': cut, 'outline': outline, 'clean': clean}
@@ -193,7 +195,7 @@ def sprite(image, size=32, margin=2, colors=16, palette=None, outline=None, clea
     rgba = np.asarray(fitted(image, size, size - margin * 2, (0, 0, 0, 0))).copy()
     opaque = rgba[..., 3] >= 105
     if not np.any(opaque):
-        raise ReferenceError(f'{size}×{size}で被写体を識別できませんでした。大きめに切り抜いた画像を使ってください。')
+        raise ReferenceError('error.detect', size=size)
     source = Image.fromarray(rgba[..., :3][opaque][None])
     reduced_palette = source.quantize(colors=colors, method=Image.Quantize.MEDIANCUT)
     reduced = Image.fromarray(rgba[..., :3]).quantize(palette=reduced_palette, dither=Image.Dither.NONE).convert('RGB')
@@ -221,7 +223,7 @@ def encode_png(image):
 def redraw(image, instruction, seed, finish=None):
     finish = finish or dict(DEFAULT_FINISH)
     if not editing_available():
-        raise ReferenceError('AIで描き直すには Setup-Image-Editing.cmd を実行してください。')
+        raise ReferenceError('error.setup')
     prompt = (
         f'Edit the object in the reference image: {instruction}. '
         'Redraw that same single object as a crisp 32-bit-era pixel-art game inventory icon. '

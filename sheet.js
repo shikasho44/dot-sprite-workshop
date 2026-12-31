@@ -26,20 +26,24 @@ outlineSelect.addEventListener('change', () => {
 const outputURLs = [];
 const local = ['127.0.0.1', 'localhost'].includes(location.hostname);
 const workshopHome = document.querySelector('#workshop-home');
-if (workshopHome && local) {
-  workshopHome.hidden = false;
-  workshopHome.href = '/';
-  workshopHome.textContent = '工房に戻る';
-  document.querySelector('#sheet-hosting').hidden = true;
-  document.querySelector('#sheet-studio').href = '/studio/app/';
-}
+WorkshopI18n.ready.then(() => {
+  if (workshopHome && local) {
+    workshopHome.hidden = false;
+    workshopHome.href = '/';
+    workshopHome.textContent = t('sheet.back');
+    document.querySelector('#sheet-hosting').hidden = true;
+    document.querySelector('#sheet-studio').href = '/studio/app/';
+  }
+});
 // The last conversion: [{name, cell, row, col, canvas}], with the grid it came from.
 let converted = null;
 let customPalette = null;
 
-for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
-  paletteSelect.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
-}
+WorkshopI18n.ready.then(() => {
+  for (const [key, {label}] of Object.entries(PixelTools.PRESETS)) {
+    paletteSelect.querySelector('option[value="file"]').before(new Option(label, 'preset:' + key));
+  }
+});
 
 function chosenPalette() {
   const value = paletteSelect.value;
@@ -182,7 +186,7 @@ async function showSprites(items, size, columns) {
     link.href = url;
     link.download = item.name;
     link.textContent = item.name.replace('sprite-', '').replace('.png', '');
-    link.setAttribute('aria-label', item.cell + 'のPNGを保存');
+    link.setAttribute('aria-label', t('sheet.saveCell', {cell: item.cell}));
     sprite.append(preview, link);
     list.append(sprite);
   }
@@ -241,21 +245,21 @@ sheetForm.addEventListener('submit', async event => {
   clearURLs();
   sheetButton.disabled = true;
   sheetOutput.setAttribute('aria-busy', 'true');
-  sheetStatus.textContent = '画像を読み込み中…';
+  sheetStatus.textContent = t('sheet.loading');
   let bitmap;
   try {
     if (!file || file.size > 10 * 1024 * 1024 || !/^(image\/(png|jpeg|webp))$/.test(file.type)) {
-      throw new Error('10 MB以下のPNG・JPEG・WebPを選んでください。');
+      throw new Error(t('sheet.format'));
     }
-    if (size - margin * 2 < 4) throw new Error('余白を減らすか、出力サイズを大きくしてください。');
+    if (size - margin * 2 < 4) throw new Error(t('sheet.room'));
     const palette = chosenPalette();
-    if (paletteMode === 'file' && !palette) throw new Error('配色ファイルを選んでください。');
+    if (paletteMode === 'file' && !palette) throw new Error(t('finish.choose'));
     try { bitmap = await createImageBitmap(file); } catch {
-      throw new Error('画像を読み込めませんでした。別の画像を選んでください。');
+      throw new Error(t('sheet.unreadable'));
     }
     const {width, height} = bitmap;
-    if (width * height > 20_000_000 || Math.max(width, height) > 8192) throw new Error('2,000万画素以下、各辺8192px以下のシートを選んでください。');
-    if (width < columns * 4 || height < rows * 4) throw new Error('1区画が4px以上になるよう、行・列を減らしてください。');
+    if (width * height > 20_000_000 || Math.max(width, height) > 8192) throw new Error(t('sheet.limit'));
+    if (width < columns * 4 || height < rows * 4) throw new Error(t('sheet.small'));
     const source = canvas(width, height);
     const context = source.getContext('2d', {willReadFrequently: true});
     context.drawImage(bitmap, 0, 0);
@@ -264,12 +268,12 @@ sheetForm.addEventListener('submit', async event => {
     const tile = canvas(1, 1), output = canvas(size, size);
     const pad = value => String(value).padStart(2, '0');
     for (let row = 0; row < rows; row++) {
-      sheetStatus.textContent = `変換中… ${row + 1}/${rows} 行`;
+      sheetStatus.textContent = t('sheet.progress', {row: row + 1, rows});
       for (let col = 0; col < columns; col++) {
         const x = grid.xs[col], y = grid.ys[row];
         const pixels = context.getImageData(x, y, grid.xs[col + 1] - x, grid.ys[row + 1] - y);
         if (!grid.transparent) PixelTools.cutBackground(pixels, cut);
-        const cell = `${row + 1}行${col + 1}列`;
+        const cell = t('sheet.cell', {row: row + 1, col: col + 1});
         const sourceCell = PixelTools.prepareImage(pixels, {resize, cut: 'keep'});
         const sprite = sourceCell && PixelTools.placeSprite(sourceCell, size, margin, tile, output);
         if (sprite) prepared.push({...sprite, name: `sprite-${pad(row + 1)}-${pad(col + 1)}.png`, cell, row, col});
@@ -291,34 +295,35 @@ sheetForm.addEventListener('submit', async event => {
     }
     showGrid(source, grid);
     const warnings = [];
-    if (grid.crossing) warnings.push('一部の切り出し線が素材にかかっている可能性があります。元画像と切り出し線を確認してください。');
+    if (grid.crossing) warnings.push(t('sheet.crossing'));
     const shrunk = items.filter(item => item.shrunk);
     if (shrunk.length) {
       const largest = Math.max(...shrunk.map(item => Math.max(...item.dots)));
       const fits = [16, 24, 32, 48, 64].find(s => s > size && s - margin * 2 >= largest);
-      warnings.push(`${shrunk.length}枚は元のドット（最大${largest}ドット）が出力サイズに収まらないため縮めました。` +
-        (fits ? `出力サイズを${fits}にすると縮めずに済みます。` : '余白を減らすと縮める量が減ります。'));
+      warnings.push(t(fits ? 'sheet.fit' : 'sheet.reduce', {count: shrunk.length, largest, fits}));
     }
     const noGrid = items.filter(item => item.noGrid).length;
-    if (noGrid) warnings.push(`${noGrid}枚は元のドットの格子が見つからなかったため、なめらかに縮めました（ドット絵風に描いた絵など）。`);
+    if (noGrid) warnings.push(t('sheet.noGrid', {count: noGrid}));
     if (warnings.length) {
       sheetWarning.hidden = false;
       sheetWarning.textContent = warnings.join(' ');
     }
-    if (!items.length) throw new Error('透過ドット絵にできる区画がありませんでした。元画像と行・列を確認してください。');
+    if (!items.length) throw new Error(t('sheet.empty'));
     converted = {items, size, rows, columns};
     await showSprites(items, size, columns);
     sheetSave.hidden = false;
     const total = PixelTools.countColors(items.map(item => item.image));
     const periods = items.map(item => item.period).filter(period => period > 1);
-    const gridNote = resize === 'grid' && periods.length
-      ? ` · ${periods.length}枚で元のドット（約${(periods.reduce((a, b) => a + b, 0) / periods.length).toFixed(1)}px角）を拾いました`
-      : '';
-    sheetStatus.textContent = `${items.length}枚 · ${size} × ${size}px · 全体で${total}色${gridNote}` +
-      (blanks.length ? ` · 空の区画 ${blanks.length}件（${blanks.join('、')}）` : '');
+    const notes = [t('sheet.summary', {count: items.length, size, colors: total})];
+    if (resize === 'grid' && periods.length) {
+      const mean = periods.reduce((a, b) => a + b, 0) / periods.length;
+      notes.push(t('sheet.recovered', {count: periods.length, period: WorkshopI18n.decimal(mean, 1)}));
+    }
+    if (blanks.length) notes.push(t('sheet.blanks', {count: blanks.length, cells: blanks.join(t('sheet.separator'))}));
+    sheetStatus.textContent = notes.join(' · ');
   } catch (error) {
-    sheetError.textContent = error.message || '変換を完了できませんでした。';
-    sheetStatus.textContent = '変換結果はありません。';
+    sheetError.textContent = error.message || t('sheet.failed');
+    sheetStatus.textContent = t('sheet.noResult');
   } finally {
     bitmap?.close();
     sheetOutput.setAttribute('aria-busy', 'false');

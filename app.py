@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
@@ -16,6 +17,8 @@ import webbrowser
 from urllib.parse import parse_qs, urlsplit
 
 import projects
+from console_messages import message as console
+from localization import CATALOGS, NAMES, MessageError, error_response, failure, ja, language, render
 from variation import START_TIME, decode_candidate, sample_variation
 
 import game_words
@@ -23,7 +26,7 @@ from runtime_paths import ROOT as HERE, PIXEL, UBA, TRANSLATION, choose_device
 MODELS = {'pixelart-50m': 32, 'ubanova-16': 16}
 COMPARE = 'compare'
 REFERENCE = 'reference'
-REPAIR_HINT = 'Diagnose.cmd を開き、診断のあとで R を選ぶと、足りないファイルだけを取得します。'
+REPAIR_HINT = ja('app.repair')
 # Folders in model-integrity.json, and where this install actually loads each from.
 MODEL_FOLDERS = {
     'pixelart-50m/models/clip_text': PIXEL / 'models/clip_text',
@@ -36,7 +39,7 @@ MODEL_NEEDS = {
     'ubanova-16': ('ubanova-16', 'pixelart-50m/models/clip_text'),
     'translation': ('translation',),
 }
-MODEL_LABELS = {'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16', 'translation': '日英翻訳'}
+MODEL_LABELS = {'pixelart-50m': 'pixelart-50m', 'ubanova-16': 'UbaNova-16', 'translation': 'translation'}
 JAPANESE = re.compile(r'[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uff66-\uff9f々]')
 os.environ['HF_HUB_OFFLINE'] = '1'
 os.environ['TRANSFORMERS_OFFLINE'] = '1'
@@ -65,7 +68,7 @@ def require_models(names):
     status = model_status()
     missing = [MODEL_LABELS[name] for name in names if not status[name]]
     if missing:
-        raise ValueError(f'{"・".join(missing)}のモデルがこのPCに見つかりません。{REPAIR_HINT}')
+        raise MessageError('error.models', models=missing)
 
 
 class Generators:
@@ -103,7 +106,7 @@ class Generators:
         translated = tokenizer.decode(output[0], skip_special_tokens=True).strip().rstrip('.。')
         translated = re.sub(r'^(?:a|an|the)\s+', '', translated, flags=re.IGNORECASE)
         if not translated or JAPANESE.search(translated):
-            raise ValueError('英訳できませんでした。説明を短くするか、英語で入力してください。')
+            raise MessageError('error.translate')
         return translated, translated, perf_counter() - started
 
     def load_pixelart(self, torch):
@@ -205,7 +208,7 @@ class Generators:
             import torch
 
             if self.use_device(torch) != 'cuda':
-                raise ValueError('AIでの描き直しにはCUDA対応のNVIDIA GPUが必要です。変換見本はCPUでも作れます。')
+                raise MessageError('error.gpu')
             # Short Japanese edit requests often omit the verb (e.g. 金色に).
             request = prompt + 'してください' if prompt.endswith('に') else prompt
             instruction, translation, translation_seconds = self.translate(request, torch, english)
@@ -229,6 +232,9 @@ WORKSHOP_CSP = "default-src 'self'; img-src 'self' data: blob:; object-src 'none
 STUDIO_CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
               "media-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'")
 PAGES = {
+    '/i18n.js': (HERE / 'i18n.js', 'text/javascript; charset=utf-8'),
+    **{f'/locales/{tag}.json': (HERE / 'locales' / f'{tag}.json', 'application/json; charset=utf-8')
+       for tag in CATALOGS},
     '/': (HERE / 'index.html', 'text/html; charset=utf-8'),
     '/sheet.html': (HERE / 'sheet.html', 'text/html; charset=utf-8'),
     '/sheet.css': (HERE / 'sheet.css', 'text/css; charset=utf-8'),
@@ -273,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.allowed_host():
-            self.send_error(403)
+            self.send_json(403, failure('error.forbidden'))
         elif self.path == '/health':
             self.send_json(200, {'app': 'pixel-sprite-maker'})
         elif self.path == '/projects' or self.path.startswith('/projects/'):
@@ -293,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
 
             asset = studio_asset(self.path)
             if asset is None:
-                self.send_error(404, 'Pixel Motion Studio browser asset not found')
+                self.send_json(404, failure('error.notFound'))
             else:
                 self.send_data(200, *asset, csp=STUDIO_CSP)
         elif self.path in PAGES:
@@ -301,25 +307,32 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = path.read_bytes()
             except OSError:
-                self.send_error(404)
+                self.send_json(404, failure('error.notFound'))
                 return
+            if mime.startswith('text/html'):
+                cookie = re.search(r'(?:^|; *)workshop-lang=([A-Za-z0-9-]+)', self.headers.get('Cookie', ''))
+                preferences = [part.split(';')[0].strip() for part in self.headers.get('Accept-Language', '').split(',')]
+                lang = language(([cookie[1]] if cookie else []) + preferences)
+                page = render(data.decode(), lang)
+                names = escape(json.dumps(NAMES, ensure_ascii=False))
+                data = page.replace('i18n.js" defer', f'i18n.js" data-languages="{names}" defer').encode()
             self.send_data(200, data, mime)
         else:
-            self.send_error(404)
+            self.send_json(404, failure('error.notFound'))
 
     # Browsers and preview panes probe pages with HEAD. Same headers as GET, no body.
     do_HEAD = do_GET
 
     def do_POST(self):
         if not self.allowed_host() or self.headers.get('Origin', f'http://{self.headers.get("Host")}') != f'http://{self.headers.get("Host")}':
-            self.send_error(403)
+            self.send_json(403, failure('error.forbidden'))
             return
         action = re.fullmatch(r'/projects/entries/([1-9][0-9]{0,17})/(rename|delete)', self.path)
         if self.path in {'/projects', '/projects/studio'} or action:
             self.post_projects(action)
             return
         if self.path not in {'/generate', '/generate-variation', '/generate-from-image', '/reference-preview'}:
-            self.send_error(404)
+            self.send_json(404, failure('error.notFound'))
             return
         variation = self.path == '/generate-variation'
         image_mode = self.path in {'/generate-from-image', '/reference-preview'}
@@ -335,12 +348,12 @@ class Handler(BaseHTTPRequestHandler):
             model, prompt = payload.get('model'), payload.get('prompt')
             seed = payload.get('seed')
             if 'seed' in payload and (type(seed) is not int or not 0 <= seed <= 2147483647):
-                self.send_json(400, {'error': '番号は0〜2147483647の整数で指定してください。'})
+                self.send_json(400, failure('error.seed'))
                 return
             batch = payload.get('batch')
             if 'batch' in payload and (self.path != '/generate' or not isinstance(batch, str)
                                        or not 1 <= len(batch.strip()) <= 80):
-                self.send_json(400, {'error': 'まとめて作る回の名前は1〜80文字で指定してください。'})
+                self.send_json(400, failure('error.batchName'))
                 return
             if not preview_only and (not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 200):
                 raise ValueError()
@@ -348,20 +361,20 @@ class Handler(BaseHTTPRequestHandler):
             if english is not None:
                 if (preview_only or not isinstance(english, str) or not 1 <= len(english.strip()) <= 200
                         or JAPANESE.search(english)):
-                    self.send_json(400, {'error': '英訳は英語で1〜200文字にしてください。'})
+                    self.send_json(400, failure('error.english'))
                     return
                 english = english.strip()
             if variation:
                 if model is not None and model != 'pixelart-50m':
-                    self.send_json(400, {'error': '似た別案はpixelart-50mの候補から作れます。'})
+                    self.send_json(400, failure('error.variationModel'))
                     return
                 closeness = payload.get('closeness')
                 if not isinstance(closeness, str) or closeness not in START_TIME:
-                    self.send_json(400, {'error': '近さは「近い」「ふつう」「遠い」から選んでください。'})
+                    self.send_json(400, failure('error.closeness'))
                     return
                 image = payload.get('image')
                 if not isinstance(image, str) or not image:
-                    self.send_json(400, {'error': '似た別案の元になる候補を選んでください。'})
+                    self.send_json(400, failure('error.source'))
                     return
             elif image_mode:
                 image = payload.get('image')
@@ -372,13 +385,13 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     finish = parse_finish(payload.get('finish'))
                 except FinishError as exc:
-                    self.send_json(400, {'error': str(exc)})
+                    self.send_json(400, error_response(exc))
                     return
             elif not isinstance(model, str) or (model not in MODELS and model != COMPARE):
                 raise ValueError()
         except ValueError:
-            message = '10 MB以下の画像を選び、指示を1〜200文字で入力してください。' if image_mode else 'モデルを選び、文章を1〜200文字で入力してください。'
-            self.send_json(400, {'error': message})
+            message = 'error.imageRequest' if image_mode else 'error.textRequest'
+            self.send_json(400, failure(message))
             return
         try:
             if preview_only:
@@ -393,12 +406,11 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 result = ENGINE.generate(model, prompt.strip(), english, seed)
         except ValueError as exc:
-            self.send_json(422, {'error': str(exc)})
+            self.send_json(422, error_response(exc))
             return
         except Exception as exc:
-            print(f'Generation failed: {exc}', file=sys.stderr, flush=True)
-            self.send_json(500, {'error': '生成に失敗しました。起動ウィンドウのログを確認してから、もう一度お試しください。'
-                                          '続くときは Diagnose.cmd でPythonとモデルの状態を確かめられます。'})
+            print(console('generation', exc), file=sys.stderr, flush=True)
+            self.send_json(500, failure('error.generation'))
             return
         if 'project' in payload:
             try:
@@ -412,8 +424,9 @@ class Handler(BaseHTTPRequestHandler):
                 result['history_id'] = projects.save_generation(
                     payload['project'], prompt.strip() if isinstance(prompt, str) else '', result, original, batch)
             except (ValueError, OSError, sqlite3.Error) as exc:
-                print(f'Could not save generation: {exc}', file=sys.stderr, flush=True)
-                result['history_error'] = '候補を作成しました。履歴に保存できなかったので、必要なPNGを保存してください。'
+                print(console('history', exc), file=sys.stderr, flush=True)
+                result['history_error'] = ja('error.historySave')
+                result['history_failure'] = failure('error.historySave')
         self.send_json(200, result)
 
     def get_projects(self):
@@ -430,13 +443,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, projects.list_history(int(history[1]), int(raw) if raw else None))
             elif entry:
                 item = projects.get_entry(int(entry[1]))
-                self.send_json(200 if item else 404, item or {'error': '保存した作業が見つかりません。'})
+                self.send_json(200 if item else 404, item or failure('error.entry'))
             else:
-                self.send_error(404)
+                self.send_json(404, failure('error.notFound'))
         except ValueError:
-            self.send_json(400, {'error': '履歴の番号を確認してください。'})
+            self.send_json(400, failure('error.historyId'))
         except (OSError, sqlite3.Error):
-            self.send_json(500, {'error': '履歴を開けません。dataフォルダの権限を確認してください。'})
+            self.send_json(500, failure('error.historyRead'))
 
     def post_projects(self, action=None):
         try:
@@ -446,11 +459,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             limit = projects.MAX_STUDIO_BYTES if self.path == '/projects/studio' else 4096
             if self.headers.get_content_type() != 'application/json' or not 0 < size <= limit:
-                self.send_json(413, {'error': '保存できるデータ量を超えています。コマ数か画像サイズを減らしてください。'})
+                self.send_json(413, failure('error.tooLarge'))
                 return
             request = json.loads(self.rfile.read(size))
             if not isinstance(request, dict):
-                raise ValueError('保存する内容を確認してください。')
+                raise MessageError('error.invalid')
             if action:
                 self.edit_entry(action, request)
                 return
@@ -460,9 +473,9 @@ class Handler(BaseHTTPRequestHandler):
                 new_id = projects.save_studio(request)
             self.send_json(201, {'id': new_id})
         except ValueError as exc:
-            self.send_json(422, {'error': str(exc)})
+            self.send_json(422, error_response(exc))
         except (OSError, sqlite3.Error):
-            self.send_json(500, {'error': '保存できません。dataフォルダの書き込み権限と空き容量を確認してください。'})
+            self.send_json(500, failure('error.write'))
 
     def edit_entry(self, action, request):
         entry = int(action[1])
@@ -473,7 +486,7 @@ class Handler(BaseHTTPRequestHandler):
         if updated:
             self.send_json(200, {'id': entry})
         else:
-            self.send_json(404, {'error': '保存した作業が見つかりません。'})
+            self.send_json(404, failure('error.entry'))
 
 
 def main():
@@ -497,7 +510,7 @@ def main():
                 pass
         raise
     with server:
-        print(f'Pixel Sprite Maker: {url}', flush=True)
+        print(console('start', url), flush=True)
         if args.open:
             threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
         try:

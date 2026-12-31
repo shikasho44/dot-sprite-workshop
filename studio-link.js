@@ -1,25 +1,28 @@
+'use strict';
 const studioActions = document.createElement('nav');
 studioActions.className = 'workshop-links';
-studioActions.setAttribute('aria-label', 'ドット絵工房との連携');
 const workshopHome = document.createElement('a');
 // Studio normalizes bare "/" links to its own index.html.
 workshopHome.href = '/#projects';
-workshopHome.textContent = 'ドット絵工房を開く';
 const sendWorkshop = document.createElement('button');
 sendWorkshop.type = 'button';
-sendWorkshop.textContent = '選択中のコマをドット絵工房へ';
 const saveStudio = document.createElement('button');
 saveStudio.type = 'button';
-saveStudio.textContent = 'Studioの作業を保存';
 const studioLinkStatus = document.createElement('p');
 studioLinkStatus.setAttribute('role', 'status');
 studioActions.append(workshopHome, sendWorkshop, saveStudio, studioLinkStatus);
-document.querySelector('.intro').after(studioActions);
+WorkshopI18n.ready.then(() => {
+  studioActions.setAttribute('aria-label', WorkshopI18n.t('studio.links'));
+  workshopHome.textContent = WorkshopI18n.t('studio.home');
+  sendWorkshop.textContent = WorkshopI18n.t('studio.send');
+  saveStudio.textContent = WorkshopI18n.t('studio.save');
+  document.querySelector('.intro').after(studioActions);
+});
 let studioProject = projectAPI.remembered() || 1;
 
 sendWorkshop.addEventListener('click', async () => {
   if (!frames[selected] || busy) {
-    studioLinkStatus.textContent = '渡したいコマを読み込み、選択してください。';
+    studioLinkStatus.textContent = WorkshopI18n.t('studio.choose');
     return;
   }
   sendWorkshop.disabled = true;
@@ -36,11 +39,11 @@ sendWorkshop.addEventListener('click', async () => {
 
 saveStudio.addEventListener('click', async () => {
   if (!frames.length || busy) {
-    studioLinkStatus.textContent = '作業中のコマが読み込まれてから保存してください。';
+    studioLinkStatus.textContent = WorkshopI18n.t('studio.wait');
     return;
   }
   saveStudio.disabled = true;
-  studioLinkStatus.textContent = 'Studioの作業を保存しています…';
+  studioLinkStatus.textContent = WorkshopI18n.t('studio.saving');
   try {
     const output = manifest && !dirty;
     const sources = frames.map((frame, index) => output ? outUrl(index) : frame.blob);
@@ -51,10 +54,10 @@ saveStudio.addEventListener('click', async () => {
     const items = await Promise.all(sources.map((source, index) =>
       spriteHandoff.pack(source, `frame-${String(index).padStart(3, '0')}.png`)));
     await projectAPI.request('/projects/studio', {
-      project: studioProject, label: `Studioの作業 · ${items.length}コマ`,
+      project: studioProject, title_kind: 'studio', label: WorkshopI18n.t('history.studio', {count: items.length}),
       files: items, fps: submitted.fps, selected: selectedFrame, settings: submitted,
     });
-    studioLinkStatus.textContent = 'Studioの作業をプロジェクトに保存しました。';
+    studioLinkStatus.textContent = WorkshopI18n.t('studio.saved');
   } catch (error) {
     studioLinkStatus.textContent = error.message;
   } finally {
@@ -79,13 +82,14 @@ function applyStudioSettings(saved, fps) {
 }
 
 window.addEventListener('pageshow', async () => {
+  await WorkshopI18n.ready;
   sendWorkshop.disabled = false;
   try {
     const match = location.hash.match(/^#project-entry-([1-9]\d{0,17})$/);
     let handoff;
     if (match) {
       const entry = await projectAPI.entry(match[1]);
-      if (entry.kind !== 'studio') throw new Error('Studioの連番を選んでください。');
+      if (entry.kind !== 'studio') throw new Error(WorkshopI18n.t('studio.sequence'));
       studioProject = entry.project;
       projectAPI.remember(studioProject);
       handoff = {...entry.data, files: projectAPI.files(entry.data.files)};
@@ -98,7 +102,7 @@ window.addEventListener('pageshow', async () => {
     markDirty();
     if (frames.length === handoff.files.length) {
       if (handoff.selected) select(handoff.selected);
-      studioLinkStatus.textContent = `${frames.length}コマをプロジェクトから開きました。`;
+      studioLinkStatus.textContent = WorkshopI18n.t('studio.opened', {count: frames.length});
     }
   } catch (error) {
     studioLinkStatus.textContent = error.message;

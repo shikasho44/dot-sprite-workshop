@@ -12,5 +12,8 @@
   background: transparent;
   font: inherit;
   cursor: pointer;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .workshop-links p { font-size: .875rem; margin: 0; }

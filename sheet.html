@@ -3,109 +3,111 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。色をそろえる・元のドットを拾う・拡大して保存もできます。画像はブラウザ内で処理します。">
-  <title>素材シートを一括変換 | ドット絵工房</title>
+  <meta name="description" content="RPG素材シートを分割して、余白のある透過ドット絵PNGをZIPで保存できます。色をそろえる・元のドットを拾う・拡大して保存もできます。画像はブラウザ内で処理します。" data-i18n-attr="content:sheet.description">
+  <title data-i18n="sheet.title">素材シートを一括変換 | ドット絵工房</title>
   <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/sheet.html">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="素材シートを一括変換 | ドット絵工房">
-  <meta property="og:description" content="素材を行と列で切り分けて、透過PNGをまとめて保存します。">
+  <meta property="og:title" content="素材シートを一括変換 | ドット絵工房" data-i18n-attr="content:sheet.title">
+  <meta property="og:description" content="素材を行と列で切り分けて、透過PNGをまとめて保存します。" data-i18n-attr="content:sheet.og">
   <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/sheet.html">
   <meta property="og:image" content="./og.png">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./sheet.css">
+  <script src="./i18n.js" defer></script>
   <script src="./pixel-tools.js" defer></script>
   <script src="./sheet.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#sheet-input">入力へ移動</a>
+  <a class="skip" href="#sheet-input" data-i18n="sheet.skip">入力へ移動</a>
   <main class="desk">
     <header class="masthead">
       <div>
-        <h1>ドット絵工房</h1>
-        <p>素材シートを分割し、透過ドット絵にまとめて変換します。</p>
-        <p class="hint" id="sheet-hosting">日本語からのAI生成や画像のAI描き直しは、Windows版で使えます。</p>
+        <h1 data-i18n="common.name">ドット絵工房</h1>
+        <p data-i18n="sheet.intro">素材シートを分割し、透過ドット絵にまとめて変換します。</p>
+        <p class="hint" id="sheet-hosting" data-i18n="sheet.desktop">日本語からのAI生成や画像のAI描き直しは、Windows版で使えます。</p>
       </div>
-      <nav class="masthead-actions" aria-label="関連ツール">
-        <a href="http://127.0.0.1:8765/" id="workshop-home" hidden>PC版の工房を開く</a>
-        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest">Windows版を取得</a>
+      <nav class="masthead-actions" aria-label="関連ツール" data-i18n-attr="aria-label:sheet.related">
+        <label class="language" data-i18n="common.language">言語<select data-language></select></label>
+        <a href="http://127.0.0.1:8765/" id="workshop-home" hidden data-i18n="sheet.desktopLink">PC版の工房を開く</a>
+        <a href="https://github.com/shikasho44/dot-sprite-workshop/releases/latest" data-i18n="sheet.getWindows">Windows版を取得</a>
         <a href="https://fourthplace43.com/tools/pixel-motion-studio/app/" id="sheet-studio">Pixel Motion Studio</a>
       </nav>
     </header>
     <div class="workspace">
       <form id="sheet-form" autocomplete="off">
-        <h2>素材シートを一括変換</h2>
-        <label class="prompt-label" for="sheet-input">素材シート</label>
+        <h2 data-i18n="sheet.heading">素材シートを一括変換</h2>
+        <label class="prompt-label" for="sheet-input" data-i18n="sheet.source">素材シート</label>
         <input id="sheet-input" name="sheet" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="sheet-hint" required>
-        <p class="hint" id="sheet-hint">PNG・JPEG・WebP。10 MB、2,000万画素まで。画像はブラウザ内で処理します。</p>
+        <p class="hint" id="sheet-hint" data-i18n="sheet.hint">PNG・JPEG・WebP。10 MB、2,000万画素まで。画像はブラウザ内で処理します。</p>
         <div class="sheet-settings">
-          <label for="sheet-rows">行<input name="rows" id="sheet-rows" type="number" min="1" max="16" value="8" required></label>
-          <label for="sheet-cols">列<input name="columns" id="sheet-cols" type="number" min="1" max="16" value="8" required></label>
-          <label for="sheet-size">出力サイズ<select id="sheet-size" name="size"><option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32" selected>32 × 32</option><option value="48">48 × 48</option><option value="64">64 × 64</option></select></label>
-          <label for="sheet-margin">周囲の余白（px）<input id="sheet-margin" name="margin" type="number" min="0" max="6" value="2" required></label>
+          <label for="sheet-rows" data-i18n="sheet.rows">行<input name="rows" id="sheet-rows" type="number" min="1" max="16" value="8" required></label>
+          <label for="sheet-cols" data-i18n="sheet.columns">列<input name="columns" id="sheet-cols" type="number" min="1" max="16" value="8" required></label>
+          <label for="sheet-size" data-i18n="sheet.size">出力サイズ<select id="sheet-size" name="size"><option value="16" data-i18n="common.square" data-i18n-count="16">16 × 16</option><option value="24" data-i18n="common.square" data-i18n-count="24">24 × 24</option><option value="32" selected data-i18n="common.square" data-i18n-count="32">32 × 32</option><option value="48" data-i18n="common.square" data-i18n-count="48">48 × 48</option><option value="64" data-i18n="common.square" data-i18n-count="64">64 × 64</option></select></label>
+          <label for="sheet-margin" data-i18n="sheet.margin">周囲の余白（px）<input id="sheet-margin" name="margin" type="number" min="0" max="6" value="2" required></label>
         </div>
         <fieldset class="sheet-options">
-          <legend>仕上がり</legend>
-          <label for="sheet-resize">縮め方
+          <legend data-i18n="finish.title">仕上がり</legend>
+          <label for="sheet-resize" data-i18n="finish.resize">縮め方
             <select id="sheet-resize" name="resize" aria-describedby="sheet-resize-hint">
-              <option value="smooth" selected>なめらかに縮める（イラスト向け）</option>
-              <option value="grid">元のドットを拾う（元がドット絵）</option>
+              <option value="smooth" selected data-i18n="sheet.smooth">なめらかに縮める（イラスト向け）</option>
+              <option value="grid" data-i18n="sheet.grid">元のドットを拾う（元がドット絵）</option>
             </select>
           </label>
-          <p class="hint" id="sheet-resize-hint">元がドット絵なら「元のドットを拾う」で、にじまずに1ドットずつ戻します。</p>
+          <p class="hint" id="sheet-resize-hint" data-i18n="sheet.gridHint">元がドット絵なら「元のドットを拾う」で、にじまずに1ドットずつ戻します。</p>
           <div class="sheet-settings">
-            <label for="sheet-palette">色の決め方
+            <label for="sheet-palette" data-i18n="sheet.mode">色の決め方
               <select id="sheet-palette" name="palette">
-                <option value="own" selected>1枚ごとに選ぶ</option>
-                <option value="shared">シート全体でそろえる</option>
-                <option value="file">配色ファイルを使う…</option>
+                <option value="own" selected data-i18n="sheet.own">1枚ごとに選ぶ</option>
+                <option value="shared" data-i18n="sheet.shared">シート全体でそろえる</option>
+                <option value="file" data-i18n="sheet.file">配色ファイルを使う…</option>
               </select>
             </label>
-            <label for="sheet-colors">色数
-              <select id="sheet-colors" name="colors"><option value="4">4色</option><option value="8">8色</option><option value="16" selected>16色</option><option value="24">24色</option><option value="32">32色</option></select>
+            <label for="sheet-colors" data-i18n="finish.colors">色数
+              <select id="sheet-colors" name="colors"><option value="4" data-i18n="common.colorCount" data-i18n-count="4">4色</option><option value="8" data-i18n="common.colorCount" data-i18n-count="8">8色</option><option value="16" selected data-i18n="common.colorCount" data-i18n-count="16">16色</option><option value="24" data-i18n="common.colorCount" data-i18n-count="24">24色</option><option value="32" data-i18n="common.colorCount" data-i18n-count="32">32色</option></select>
             </label>
           </div>
           <div id="sheet-palette-file-field" hidden>
-            <label class="prompt-label" for="sheet-palette-file">配色ファイル</label>
+            <label class="prompt-label" for="sheet-palette-file" data-i18n="finish.file">配色ファイル</label>
             <input id="sheet-palette-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-describedby="sheet-palette-hint">
-            <p class="hint" id="sheet-palette-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
+            <p class="hint" id="sheet-palette-hint" data-i18n="finish.fileHint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
           </div>
-          <div class="palette-swatches" id="sheet-swatches" aria-label="使う色" hidden></div>
-          <label for="sheet-cut">背景
-            <select id="sheet-cut" name="cut" aria-describedby="sheet-cut-hint"><option value="auto" selected>自動で抜く</option><option value="none">外側だけ抜く</option><option value="all">囲まれた所も全部抜く</option></select>
+          <div class="palette-swatches" id="sheet-swatches" aria-label="使う色" hidden data-i18n-attr="aria-label:finish.swatches"></div>
+          <label for="sheet-cut" data-i18n="finish.background">背景
+            <select id="sheet-cut" name="cut" aria-describedby="sheet-cut-hint"><option value="auto" selected data-i18n="finish.remove">自動で抜く</option><option value="none" data-i18n="finish.outer">外側だけ抜く</option><option value="all" data-i18n="finish.all">囲まれた所も全部抜く</option></select>
           </label>
-          <p class="hint" id="sheet-cut-hint">白い模様まで抜けるときは「外側だけ抜く」にします。</p>
+          <p class="hint" id="sheet-cut-hint" data-i18n="finish.cutHint">白い模様まで抜けるときは「外側だけ抜く」にします。</p>
           <div class="sheet-settings sheet-finish">
-            <label for="sheet-outline">外枠を付ける
+            <label for="sheet-outline" data-i18n="finish.addOutline">外枠を付ける
               <select id="sheet-outline" name="outline">
-                <option value="none">なし</option><option value="#000000">黒</option><option value="#462918">こげ茶</option>
-                <option value="#1d2b53">紺</option><option value="#ffffff">白</option><option value="custom">好きな色</option>
+                <option value="none" data-i18n="finish.none">なし</option><option value="#000000" data-i18n="finish.black">黒</option><option value="#462918" data-i18n="finish.brown">こげ茶</option>
+                <option value="#1d2b53" data-i18n="finish.navy">紺</option><option value="#ffffff" data-i18n="finish.white">白</option><option value="custom" data-i18n="finish.pick">好きな色</option>
               </select>
             </label>
-            <label for="sheet-outline-color" hidden>線の色<input type="color" id="sheet-outline-color" value="#462918"></label>
+            <label for="sheet-outline-color" hidden data-i18n="finish.line">線の色<input type="color" id="sheet-outline-color" value="#462918"></label>
           </div>
-          <label class="sheet-clean"><input type="checkbox" name="clean" id="sheet-clean">ぽつんと浮いた点を消す</label>
+          <label class="sheet-clean" data-i18n="finish.clean"><input type="checkbox" name="clean" id="sheet-clean">ぽつんと浮いた点を消す</label>
         </fieldset>
-        <p class="hint">透過済みか単色背景で、各区画の間に余白があるシートが適しています。</p>
-        <button class="primary" type="submit" id="sheet-convert">一括変換</button>
+        <p class="hint" data-i18n="sheet.advice">透過済みか単色背景で、各区画の間に余白があるシートが適しています。</p>
+        <button class="primary" type="submit" id="sheet-convert" data-i18n="sheet.convert">一括変換</button>
         <p id="sheet-error" class="field-error" role="alert"></p>
       </form>
       <section class="results" aria-labelledby="sheet-results-title">
         <div class="result-head sheet-result-head">
-          <h2 id="sheet-results-title">変換結果</h2>
+          <h2 id="sheet-results-title" data-i18n="finish.results">変換結果</h2>
           <div class="save-actions" id="sheet-save" hidden>
-            <label for="sheet-scale">保存の倍率
-              <select id="sheet-scale"><option value="1" selected>×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+            <label for="sheet-scale" data-i18n="save.scale">保存の倍率
+              <select id="sheet-scale"><option value="1" selected data-i18n="save.original">×1（原寸）</option><option value="2" data-i18n="common.scale" data-i18n-count="2">×2</option><option value="4" data-i18n="common.scale" data-i18n-count="4">×4</option><option value="8" data-i18n="common.scale" data-i18n-count="8">×8</option></select>
             </label>
-            <button type="button" id="sheet-download" class="primary sheet-download">PNGをZIPで保存</button>
-            <button type="button" id="sheet-sheet" class="sheet-download secondary">1枚のシートで保存</button>
+            <button type="button" id="sheet-download" class="primary sheet-download" data-i18n="sheet.zip">PNGをZIPで保存</button>
+            <button type="button" id="sheet-sheet" class="sheet-download secondary" data-i18n="save.sheet">1枚のシートで保存</button>
           </div>
         </div>
-        <p id="sheet-status" role="status">左上から行ごとに番号を付けます。空の区画は飛ばします。</p>
+        <p id="sheet-status" role="status" data-i18n="sheet.order">左上から行ごとに番号を付けます。空の区画は飛ばします。</p>
         <p id="sheet-warning" class="field-error" role="status" hidden></p>
         <details id="sheet-grid-preview" hidden>
-          <summary>元画像と切り出し線を確認</summary>
-          <canvas id="sheet-grid" role="img" aria-label="元画像に切り出し線を重ねたプレビュー"></canvas>
+          <summary data-i18n="sheet.check">元画像と切り出し線を確認</summary>
+          <canvas id="sheet-grid" role="img" aria-label="元画像に切り出し線を重ねたプレビュー" data-i18n-attr="aria-label:sheet.overlay"></canvas>
         </details>
         <ul id="sheet-results" aria-busy="false"></ul>
       </section>

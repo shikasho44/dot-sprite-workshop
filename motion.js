@@ -1,5 +1,5 @@
 'use strict';
-(() => {
+(async () => {
   async function encode({format, frames, fps, scale, entries}) {
     if (format === 'gif' || format === 'zip') {
       const blob = new Blob([MotionTools.encodeGif(frames, fps, {scale})], {type: 'image/gif'});
@@ -22,21 +22,22 @@
     return;
   }
 
-  const text = {
-    png: '縦横128px以下、256 KBまでの静止PNGを選んでください。',
-    restore: '保存した範囲を復元できませんでした。',
-    empty: '候補が見つかりません。動かす範囲を塗ってください。',
-    paint: '絵と動かす先の余白を塗ります。矢印キーで移動し、スペースキーで選べます。',
-    similar: 'つながった色を選びます。Shiftキーを押しながら選ぶと外せます。矢印キーとスペースキーでも選べます。',
-    play: '再生', pause: '停止',
-    info: (n, fps) => `${n}コマ · ${fps} fps`,
-    preparing: '保存の準備をしています…',
-    sending: 'PNG連番を準備しています…',
-    label: n => `Studioへ渡したモーション · ${n}コマ`,
-    failed: '保存できませんでした。倍率やコマ数を下げてお試しください。',
-    saved: '保存を開始しました。',
-  };
   const scriptURL = document.currentScript?.src;
+  await WorkshopI18n.ready;
+  const text = {
+    png: t('motion.limits'),
+    restore: t('motion.restore'),
+    empty: t('motion.empty'),
+    paint: t('motion.help'),
+    similar: t('motion.similarHelp'),
+    play: t('motion.play'), pause: t('motion.pause'),
+    info: (n, fps) => t('motion.info', {count: n, fps}),
+    preparing: t('motion.preparing'),
+    sending: t('motion.sending'),
+    label: n => t('history.motion', {count: n}),
+    failed: t('motion.failed'),
+    saved: t('motion.saved'),
+  };
   const get = name => document.getElementById('motion-' + name);
   const dialog = get('dialog');
   const input = get('input'), controls = get('controls'), status = get('status');
@@ -208,7 +209,7 @@
     display.clearRect(0, 0, preview.width, preview.height);
     display.imageSmoothingEnabled = false;
     display.drawImage(dots, 0, 0, preview.width, preview.height);
-    get('counter').textContent = frame ? `${index + 1} / ${frames.length}` : '';
+    get('counter').textContent = frame ? t('motion.counter', {index: index + 1, total: frames.length}) : '';
   }
 
   function playback() {

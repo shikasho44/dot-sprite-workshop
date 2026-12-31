@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ドット絵工房</title>
+  <title data-i18n="common.name">ドット絵工房</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <script src="/i18n.js" defer></script>
   <script src="/pixel-tools.js" defer></script>
   <script src="/project-api.js" defer></script>
   <script src="/app.js" defer></script>
@@ -17,132 +18,133 @@
   <script src="/workshop-link.js" defer></script>
 </head>
 <body>
-      <a class="skip" href="#workbench">入力フォームへ</a>
+      <a class="skip" href="#workbench" data-i18n="app.skip">入力フォームへ</a>
   <main class="desk">
     <header class="masthead">
-      <div><h1>ドット絵工房</h1><p>文章から、ゲームに使える小さなドット絵を。</p></div>
+      <div><h1 data-i18n="common.name">ドット絵工房</h1><p data-i18n="app.tagline">文章から、ゲームに使える小さなドット絵を。</p></div>
       <div class="masthead-actions">
-        <a href="/sheet.html">素材シートを一括変換</a>
-        <button class="motion-open" id="motion-open" type="button">手元のPNGを動かす</button>
-        <a href="/studio/app/">Pixel Motion Studioを開く</a>
+        <label class="language" data-i18n="common.language">言語<select data-language></select></label>
+        <a href="/sheet.html" data-i18n="sheet.heading">素材シートを一括変換</a>
+        <button class="motion-open" id="motion-open" type="button" data-i18n="app.animate">手元のPNGを動かす</button>
+        <a href="/studio/app/" data-i18n="app.studio">Pixel Motion Studioを開く</a>
       </div>
     </header>
     <section class="project-desk" id="projects" aria-labelledby="project-title">
-      <h2 id="project-title">プロジェクト</h2>
+      <h2 id="project-title" data-i18n="project.title">プロジェクト</h2>
       <div class="project-controls">
-        <div><label for="project-select">作業先</label> <select id="project-select"></select></div>
+        <div><label for="project-select" data-i18n="project.active">作業先</label> <select id="project-select"></select></div>
         <form id="project-create">
-          <label for="project-name">新しいプロジェクト名</label>
+          <label for="project-name" data-i18n="project.new">新しいプロジェクト名</label>
           <input id="project-name" name="project-name" maxlength="60" required>
-          <button type="submit">作成</button>
+          <button type="submit" data-i18n="project.create">作成</button>
         </form>
       </div>
       <details>
-        <summary>保存した作業</summary>
-        <ol id="project-history" aria-label="作業履歴"></ol>
-        <button id="project-more" type="button" hidden>さらに表示</button>
+        <summary data-i18n="project.saved">保存した作業</summary>
+        <ol id="project-history" aria-label="作業履歴" data-i18n-attr="aria-label:project.history"></ol>
+        <button id="project-more" type="button" hidden data-i18n="project.more">さらに表示</button>
       </details>
       <p id="project-status" role="status"></p>
     </section>
     <div class="workspace">
       <form id="generator" autocomplete="off">
         <fieldset id="workbench" class="source-mode" tabindex="-1">
-          <legend>作り方</legend>
-          <label class="mode"><input name="mode" type="radio" value="text" checked>文章から作る</label>
-          <label class="mode"><input name="mode" type="radio" value="batch">まとめて作る</label>
-          <label class="mode"><input name="mode" type="radio" value="reference">画像から作る</label>
+          <legend data-i18n="app.mode">作り方</legend>
+          <label class="mode" data-i18n="app.text"><input name="mode" type="radio" value="text" checked>文章から作る</label>
+          <label class="mode" data-i18n="app.batch"><input name="mode" type="radio" value="batch">まとめて作る</label>
+          <label class="mode" data-i18n="app.image"><input name="mode" type="radio" value="reference">画像から作る</label>
         </fieldset>
         <fieldset id="text-models">
-          <legend>モデル</legend>
-          <label class="model"><input name="model" type="radio" value="pixelart-50m" checked><span>pixelart-50m<small>32 × 32 px</small></span></label>
-          <label class="model"><input name="model" type="radio" value="ubanova-16"><span>UbaNova-16<small>16 × 16 px</small></span></label>
-          <label class="model compare-option"><input name="model" type="radio" value="compare"><span>2モデルを比較<small>4案ずつ · 計8案</small></span></label>
+          <legend data-i18n="app.model">モデル</legend>
+          <label class="model"><input name="model" type="radio" value="pixelart-50m" checked><span>pixelart-50m<small data-i18n="common.squarePx" data-i18n-count="32">32 × 32 px</small></span></label>
+          <label class="model"><input name="model" type="radio" value="ubanova-16"><span>UbaNova-16<small data-i18n="common.squarePx" data-i18n-count="16">16 × 16 px</small></span></label>
+          <label class="model compare-option"><input name="model" type="radio" value="compare"><span data-i18n="app.compare">2モデルを比較<small data-i18n="app.compareHint">4案ずつ · 計8案</small></span></label>
           <p id="model-notice" class="notice" role="status" hidden></p>
         </fieldset>
         <div id="batch-fields" hidden>
-          <label class="prompt-label" for="batch-topics">題材リスト</label>
-          <textarea id="batch-topics" rows="7" aria-describedby="batch-hint" placeholder="金色の鍵&#10;銀の盾&#10;赤い薬瓶"></textarea>
-          <p class="hint" id="batch-hint">1行に1つ、30件まで。空行と重複は除きます。</p>
-          <label class="prompt-label" for="batch-common">共通の言葉（任意）</label>
-          <input id="batch-common" maxlength="200" placeholder="例　RPGのアイコン風" aria-describedby="batch-common-hint">
-          <p class="hint" id="batch-common-hint">各題材の後ろに足します。合わせて200文字までです。</p>
+          <label class="prompt-label" for="batch-topics" data-i18n="batch.topics">題材リスト</label>
+          <textarea id="batch-topics" rows="7" aria-describedby="batch-hint" placeholder="金色の鍵&#10;銀の盾&#10;赤い薬瓶" data-i18n-attr="placeholder:batch.example"></textarea>
+          <p class="hint" id="batch-hint" data-i18n="batch.hint">1行に1つ、30件まで。空行と重複は除きます。</p>
+          <label class="prompt-label" for="batch-common" data-i18n="batch.common">共通の言葉（任意）</label>
+          <input id="batch-common" maxlength="200" placeholder="例　RPGのアイコン風" aria-describedby="batch-common-hint" data-i18n-attr="placeholder:batch.style">
+          <p class="hint" id="batch-common-hint" data-i18n="batch.limit">各題材の後ろに足します。合わせて200文字までです。</p>
         </div>
         <div id="reference-fields" hidden>
-          <label class="prompt-label" for="reference-image">元画像</label>
+          <label class="prompt-label" for="reference-image" data-i18n="app.source">元画像</label>
           <input type="file" id="reference-image" name="reference" accept="image/png,image/jpeg,image/webp" aria-describedby="reference-hint">
-          <p class="hint" id="reference-hint">透過PNGか、周囲が単色の画像が適しています。PNG・JPEG・WebP、10 MBまで。</p>
-          <p class="hint" id="reference-setup" hidden>AIで描き直すには、対応するNVIDIA GPUで Setup-Image-Editing.cmd を実行してください。</p>
+          <p class="hint" id="reference-hint" data-i18n="app.sourceHint">透過PNGか、周囲が単色の画像が適しています。PNG・JPEG・WebP、10 MBまで。</p>
+          <p class="hint" id="reference-setup" hidden data-i18n="app.setup">AIで描き直すには、対応するNVIDIA GPUで Setup-Image-Editing.cmd を実行してください。</p>
           <p id="reference-error" class="field-error" aria-live="polite"></p>
           <fieldset id="finish" class="finish">
-            <legend>仕上がり</legend>
+            <legend data-i18n="finish.title">仕上がり</legend>
             <div class="finish-grid">
-              <label for="finish-size">大きさ<select id="finish-size"><option value="16">16 × 16</option><option value="24">24 × 24</option><option value="32" selected>32 × 32</option><option value="48">48 × 48</option><option value="64">64 × 64</option></select></label>
-              <label for="finish-margin">余白<select id="finish-margin"><option value="0">0 px</option><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
-              <label for="finish-colors">色数<select id="finish-colors"><option value="4">4色</option><option value="8">8色</option><option value="16" selected>16色</option><option value="32">32色</option></select></label>
-              <label for="finish-palette">配色<select id="finish-palette"><option value="auto" selected>絵から選ぶ</option><option value="file">配色ファイル…</option></select></label>
-              <label for="finish-cut">背景<select id="finish-cut"><option value="auto" selected>自動で抜く</option><option value="none">外側だけ抜く</option><option value="all">囲まれた所も全部抜く</option></select></label>
-              <label for="finish-outline">外枠<select id="finish-outline"><option value="none">なし</option><option value="#000000">黒</option><option value="#462918">こげ茶</option><option value="#1d2b53">紺</option><option value="#ffffff">白</option></select></label>
+              <label for="finish-size" data-i18n="finish.size">大きさ<select id="finish-size"><option value="16" data-i18n="common.square" data-i18n-count="16">16 × 16</option><option value="24" data-i18n="common.square" data-i18n-count="24">24 × 24</option><option value="32" selected data-i18n="common.square" data-i18n-count="32">32 × 32</option><option value="48" data-i18n="common.square" data-i18n-count="48">48 × 48</option><option value="64" data-i18n="common.square" data-i18n-count="64">64 × 64</option></select></label>
+              <label for="finish-margin" data-i18n="finish.margin">余白<select id="finish-margin"><option value="0" data-i18n="common.pixels" data-i18n-count="0">0 px</option><option value="1" data-i18n="common.pixels" data-i18n-count="1">1 px</option><option value="2" selected data-i18n="common.pixels" data-i18n-count="2">2 px</option><option value="3" data-i18n="common.pixels" data-i18n-count="3">3 px</option><option value="4" data-i18n="common.pixels" data-i18n-count="4">4 px</option></select></label>
+              <label for="finish-colors" data-i18n="finish.colors">色数<select id="finish-colors"><option value="4" data-i18n="common.colorCount" data-i18n-count="4">4色</option><option value="8" data-i18n="common.colorCount" data-i18n-count="8">8色</option><option value="16" selected data-i18n="common.colorCount" data-i18n-count="16">16色</option><option value="32" data-i18n="common.colorCount" data-i18n-count="32">32色</option></select></label>
+              <label for="finish-palette" data-i18n="finish.palette">配色<select id="finish-palette"><option value="auto" selected data-i18n="finish.auto">絵から選ぶ</option><option value="file" data-i18n="finish.custom">配色ファイル…</option></select></label>
+              <label for="finish-cut" data-i18n="finish.background">背景<select id="finish-cut"><option value="auto" selected data-i18n="finish.remove">自動で抜く</option><option value="none" data-i18n="finish.outer">外側だけ抜く</option><option value="all" data-i18n="finish.all">囲まれた所も全部抜く</option></select></label>
+              <label for="finish-outline" data-i18n="finish.outline">外枠<select id="finish-outline"><option value="none" data-i18n="finish.none">なし</option><option value="#000000" data-i18n="finish.black">黒</option><option value="#462918" data-i18n="finish.brown">こげ茶</option><option value="#1d2b53" data-i18n="finish.navy">紺</option><option value="#ffffff" data-i18n="finish.white">白</option></select></label>
             </div>
-            <label class="finish-check"><input type="checkbox" id="finish-clean">ぽつんと浮いた点を消す</label>
+            <label class="finish-check" data-i18n="finish.clean"><input type="checkbox" id="finish-clean">ぽつんと浮いた点を消す</label>
             <div id="finish-file-field" hidden>
-              <input id="finish-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-label="配色ファイル" aria-describedby="finish-file-hint">
-              <p class="hint" id="finish-file-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
+              <input id="finish-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-label="配色ファイル" aria-describedby="finish-file-hint" data-i18n-attr="aria-label:finish.file">
+              <p class="hint" id="finish-file-hint" data-i18n="finish.fileHint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
             </div>
-            <div class="palette-swatches" id="finish-swatches" aria-label="使う色" hidden></div>
-            <p class="hint">人物や細かい絵は 48 か 64 にすると目や模様が残りやすくなります。</p>
+            <div class="palette-swatches" id="finish-swatches" aria-label="使う色" hidden data-i18n-attr="aria-label:finish.swatches"></div>
+            <p class="hint" data-i18n="finish.detail">人物や細かい絵は 48 か 64 にすると目や模様が残りやすくなります。</p>
           </fieldset>
         </div>
-        <label class="prompt-label" for="prompt">描きたいもの</label>
-        <textarea name="prompt" id="prompt" maxlength="200" rows="3" required placeholder="例　金色の鍵"></textarea>
-        <div class="examples" id="text-examples" aria-label="入力例">
-          <button type="button" data-prompt="silver longsword with a gold crossguard">剣</button>
-          <button type="button" data-prompt="round red health potion bottle with a cork stopper">薬瓶</button>
-          <button type="button" data-prompt="closed oak treasure chest with gold bands and a brass lock">宝箱</button>
+        <label class="prompt-label" for="prompt" data-i18n="app.prompt">描きたいもの</label>
+        <textarea name="prompt" id="prompt" maxlength="200" rows="3" required placeholder="例　金色の鍵" data-i18n-attr="placeholder:app.example"></textarea>
+        <div class="examples" id="text-examples" aria-label="入力例" data-i18n-attr="aria-label:app.examples">
+          <button type="button" data-prompt="silver longsword with a gold crossguard" data-i18n-attr="data-prompt:app.swordPrompt" data-i18n="app.sword">剣</button>
+          <button type="button" data-prompt="round red health potion bottle with a cork stopper" data-i18n-attr="data-prompt:app.potionPrompt" data-i18n="app.potion">薬瓶</button>
+          <button type="button" data-prompt="closed oak treasure chest with gold bands and a brass lock" data-i18n-attr="data-prompt:app.chestPrompt" data-i18n="app.chest">宝箱</button>
         </div>
-        <p class="hint" id="prompt-hint">日本語または英語で入力。日本語は自動で英訳します。</p>
+        <p class="hint" id="prompt-hint" data-i18n="app.promptHint">日本語または英語で入力。日本語は自動で英訳します。</p>
         <details id="seed-options">
-          <summary>番号を指定する</summary>
-          <label class="prompt-label" for="seed">番号</label>
+          <summary data-i18n="app.chooseSeed">番号を指定する</summary>
+          <label class="prompt-label" for="seed" data-i18n="app.seed">番号</label>
           <input id="seed" name="seed" type="number" min="0" max="2147483647" step="1" inputmode="numeric" aria-describedby="seed-hint">
-          <p class="hint" id="seed-hint">0〜2147483647の整数を入力。空欄なら毎回違う番号で作ります。</p>
+          <p class="hint" id="seed-hint" data-i18n="app.seedHint">0〜2147483647の整数を入力。空欄なら毎回違う番号で作ります。</p>
         </details>
-        <button id="submit" class="primary" type="submit">4案を生成</button>
+        <button id="submit" class="primary" type="submit" data-i18n="app.generate">4案を生成</button>
       </form>
       <section class="results" aria-labelledby="results-title">
-        <div class="result-head"><h2 id="results-title" tabindex="-1">候補</h2><p id="status" role="status" aria-live="polite">見本 · pixelart-50m</p></div>
+        <div class="result-head"><h2 id="results-title" tabindex="-1" data-i18n="app.results">候補</h2><p id="status" role="status" aria-live="polite" data-i18n="app.sample">見本 · pixelart-50m</p></div>
         <div id="variation-source" class="save-bar" hidden>
-          <img width="48" height="48" alt="元の候補">
+          <img width="48" height="48" alt="元の候補" data-i18n-attr="alt:app.original">
           <strong></strong>
-          <button id="variation-back" type="button" data-generates>元の候補に戻る</button>
+          <button id="variation-back" type="button" data-generates data-i18n="app.back">元の候補に戻る</button>
         </div>
         <div class="save-bar" id="result-options" hidden>
           <div id="result-seed"></div>
-          <label id="closeness-field" for="closeness">別案の近さ
+          <label id="closeness-field" for="closeness" data-i18n="app.closeness">別案の近さ
             <select id="closeness">
-              <option value="near">近い</option><option value="medium" selected>ふつう</option><option value="far">遠い</option>
+              <option value="near" data-i18n="app.near">近い</option><option value="medium" selected data-i18n="common.medium">ふつう</option><option value="far" data-i18n="app.far">遠い</option>
             </select>
           </label>
         </div>
         <form id="translation" class="translation" autocomplete="off" hidden>
-          <label for="translation-text">画像生成に使った英訳</label>
+          <label for="translation-text" data-i18n="app.translation">画像生成に使った英訳</label>
           <div class="translation-row">
             <input id="translation-text" name="english" lang="en" maxlength="200" required aria-describedby="translation-hint">
-            <button id="translation-retry" type="submit">この英訳で作り直す</button>
+            <button id="translation-retry" type="submit" data-i18n="app.retryTranslation">この英訳で作り直す</button>
           </div>
-          <p class="hint" id="translation-hint">誤訳があれば英語で直して、同じ設定で作り直せます。</p>
+          <p class="hint" id="translation-hint" data-i18n="app.translationHint">誤訳があれば英語で直して、同じ設定で作り直せます。</p>
         </form>
         <div class="save-bar" id="batch-actions" hidden>
-          <button type="button" id="batch-stop" hidden>止める</button>
-          <button type="button" id="batch-first">各題材の1案目を選ぶ</button>
-          <button type="button" id="batch-clear">選択を外す</button>
+          <button type="button" id="batch-stop" hidden data-i18n="batch.stop">止める</button>
+          <button type="button" id="batch-first" data-i18n="batch.first">各題材の1案目を選ぶ</button>
+          <button type="button" id="batch-clear" data-i18n="batch.clear">選択を外す</button>
           <span role="status" id="batch-count"></span>
         </div>
         <div class="save-bar" id="save-bar">
-          <label for="save-scale">保存の倍率
-            <select id="save-scale"><option value="1" selected>×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+          <label for="save-scale" data-i18n="save.scale">保存の倍率
+            <select id="save-scale"><option value="1" selected data-i18n="save.original">×1（原寸）</option><option value="2" data-i18n="common.scale" data-i18n-count="2">×2</option><option value="4" data-i18n="common.scale" data-i18n-count="4">×4</option><option value="8" data-i18n="common.scale" data-i18n-count="8">×8</option></select>
           </label>
-          <button type="button" id="save-zip">全部をZIPで保存</button>
-          <button type="button" id="save-sheet">1枚のシートで保存</button>
+          <button type="button" id="save-zip" data-i18n="save.zip">全部をZIPで保存</button>
+          <button type="button" id="save-sheet" data-i18n="save.sheet">1枚のシートで保存</button>
         </div>
         <p id="studio-handoff-status" role="status"></p>
         <div id="results" class="tiles" aria-busy="false"></div>
@@ -152,70 +154,70 @@
   <template id="tile">
     <figure class="tile">
       <div class="preview"><img width="120" height="120" alt=""></div>
-      <figcaption><span></span><div class="tile-actions"><a>PNG保存</a><button type="button" data-motion>一部を動かす</button><button type="button" data-to-studio>Studioへ送る</button></div></figcaption>
+      <figcaption><span></span><div class="tile-actions"><a data-i18n="save.png">PNG保存</a><button type="button" data-motion data-i18n="motion.title">一部を動かす</button><button type="button" data-to-studio data-i18n="app.send">Studioへ送る</button></div></figcaption>
     </figure>
   </template>
   <dialog id="motion-dialog" aria-labelledby="motion-title">
     <div class="motion-head">
-      <h2 id="motion-title">一部を動かす</h2>
-      <button id="motion-close" type="button">閉じる</button>
+      <h2 id="motion-title" data-i18n="motion.title">一部を動かす</h2>
+      <button id="motion-close" type="button" data-i18n="motion.close">閉じる</button>
     </div>
     <div class="motion-file">
-      <label for="motion-input">元のPNG（縦横128pxまで・256 KBまで）</label>
+      <label for="motion-input" data-i18n="motion.file">元のPNG（縦横128pxまで・256 KBまで）</label>
       <input id="motion-input" type="file" accept=".png,image/png">
     </div>
     <fieldset id="motion-controls" disabled>
       <div class="motion-options motion-settings">
-        <label for="motion-effect">動き<select id="motion-effect"></select></label>
-        <label for="motion-strength">強さ
-          <select id="motion-strength"><option value="weak">弱い</option><option value="normal" selected>ふつう</option><option value="strong">強い</option></select>
+        <label for="motion-effect" data-i18n="motion.effect">動き<select id="motion-effect"></select></label>
+        <label for="motion-strength" data-i18n="motion.strength">強さ
+          <select id="motion-strength"><option value="weak" data-i18n="motion.weak">弱い</option><option value="normal" selected data-i18n="common.medium">ふつう</option><option value="strong" data-i18n="motion.strong">強い</option></select>
         </label>
-        <label for="motion-frames">コマ数
-          <select id="motion-frames"><option>4</option><option>6</option><option>8</option><option selected>10</option><option>12</option><option>16</option><option>24</option></select>
+        <label for="motion-frames" data-i18n="motion.frames">コマ数
+          <select id="motion-frames"><option value="4" data-i18n="common.number" data-i18n-count="4">4</option><option value="6" data-i18n="common.number" data-i18n-count="6">6</option><option value="8" data-i18n="common.number" data-i18n-count="8">8</option><option value="10" selected data-i18n="common.number" data-i18n-count="10">10</option><option value="12" data-i18n="common.number" data-i18n-count="12">12</option><option value="16" data-i18n="common.number" data-i18n-count="16">16</option><option value="24" data-i18n="common.number" data-i18n-count="24">24</option></select>
         </label>
-        <label for="motion-fps">速さ（fps）
-          <select id="motion-fps"><option>4</option><option>6</option><option>8</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select>
+        <label for="motion-fps" data-i18n="motion.speed">速さ（fps）
+          <select id="motion-fps"><option value="4" data-i18n="common.number" data-i18n-count="4">4</option><option value="6" data-i18n="common.number" data-i18n-count="6">6</option><option value="8" data-i18n="common.number" data-i18n-count="8">8</option><option value="10" selected data-i18n="common.number" data-i18n-count="10">10</option><option value="12" data-i18n="common.number" data-i18n-count="12">12</option><option value="15" data-i18n="common.number" data-i18n-count="15">15</option><option value="20" data-i18n="common.number" data-i18n-count="20">20</option></select>
         </label>
       </div>
-      <div class="motion-options" role="group" aria-label="範囲の選び方">
-        <label class="mode"><input id="motion-paint" type="radio" name="motion-tool" value="paint" checked>塗る</label>
-        <label class="mode"><input id="motion-erase" type="radio" name="motion-tool" value="erase">消す</label>
-        <label class="mode"><input id="motion-similar" type="radio" name="motion-tool" value="similar">似た色をまとめて</label>
-        <label for="motion-size">太さ<select id="motion-size"><option value="1">1 px</option><option value="2">2 px</option><option value="3">3 px</option></select></label>
-        <label for="motion-tolerance" hidden>細かさ<select id="motion-tolerance"><option value="8">細かく</option><option value="24" selected>ふつう</option><option value="56">ざっくり</option></select></label>
+      <div class="motion-options" role="group" aria-label="範囲の選び方" data-i18n-attr="aria-label:motion.tools">
+        <label class="mode" data-i18n="motion.paint"><input id="motion-paint" type="radio" name="motion-tool" value="paint" checked>塗る</label>
+        <label class="mode" data-i18n="motion.erase"><input id="motion-erase" type="radio" name="motion-tool" value="erase">消す</label>
+        <label class="mode" data-i18n="motion.similar"><input id="motion-similar" type="radio" name="motion-tool" value="similar">似た色をまとめて</label>
+        <label for="motion-size" data-i18n="motion.size">太さ<select id="motion-size"><option value="1" data-i18n="common.pixels" data-i18n-count="1">1 px</option><option value="2" data-i18n="common.pixels" data-i18n-count="2">2 px</option><option value="3" data-i18n="common.pixels" data-i18n-count="3">3 px</option></select></label>
+        <label for="motion-tolerance" hidden data-i18n="motion.tolerance">細かさ<select id="motion-tolerance"><option value="8" data-i18n="motion.fine">細かく</option><option value="24" selected data-i18n="common.medium">ふつう</option><option value="56" data-i18n="motion.broad">ざっくり</option></select></label>
       </div>
       <div class="motion-actions">
-        <button id="motion-auto" type="button">範囲の候補</button>
-        <button id="motion-grow" type="button">1px広げる</button>
-        <button id="motion-clear" type="button">選択を消す</button>
-        <button id="motion-undo" type="button" disabled>1つ戻す</button>
+        <button id="motion-auto" type="button" data-i18n="motion.auto">範囲の候補</button>
+        <button id="motion-grow" type="button" data-i18n="motion.grow">1px広げる</button>
+        <button id="motion-clear" type="button" data-i18n="motion.clear">選択を消す</button>
+        <button id="motion-undo" type="button" disabled data-i18n="motion.undo">1つ戻す</button>
       </div>
-      <p id="motion-help" class="hint">絵と動かす先の余白を塗ります。矢印キーで移動し、スペースキーで選べます。</p>
+      <p id="motion-help" class="hint" data-i18n="motion.help">絵と動かす先の余白を塗ります。矢印キーで移動し、スペースキーで選べます。</p>
       <div class="motion-images">
         <div>
-          <p>動かす範囲</p>
-          <div class="motion-board"><canvas id="motion-mask" tabindex="-1" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help"></canvas></div>
+          <p data-i18n="motion.area">動かす範囲</p>
+          <div class="motion-board"><canvas id="motion-mask" tabindex="-1" aria-label="動かす範囲のピクセル選択" aria-describedby="motion-help" data-i18n-attr="aria-label:motion.mask"></canvas></div>
         </div>
         <div>
-          <p>プレビュー <span id="motion-counter"></span></p>
-          <div class="motion-preview"><canvas id="motion-preview" aria-label="指定した範囲の動き"></canvas></div>
+          <p data-i18n="motion.preview">プレビュー <span id="motion-counter"></span></p>
+          <div class="motion-preview"><canvas id="motion-preview" aria-label="指定した範囲の動き" data-i18n-attr="aria-label:motion.previewLabel"></canvas></div>
           <div class="motion-actions">
-            <button id="motion-play" type="button" disabled>再生</button>
-            <button id="motion-step" type="button" disabled>コマ送り</button>
-            <label><input id="motion-original" type="checkbox">元の絵</label>
+            <button id="motion-play" type="button" disabled data-i18n="motion.play">再生</button>
+            <button id="motion-step" type="button" disabled data-i18n="motion.step">コマ送り</button>
+            <label data-i18n="common.original"><input id="motion-original" type="checkbox">元の絵</label>
           </div>
         </div>
       </div>
       <p id="motion-status" class="hint" role="status"></p>
       <div class="motion-actions motion-save">
-        <label for="motion-scale">保存の倍率
-          <select id="motion-scale"><option value="1">×1（原寸）</option><option value="2">×2</option><option value="4">×4</option><option value="8">×8</option></select>
+        <label for="motion-scale" data-i18n="save.scale">保存の倍率
+          <select id="motion-scale"><option value="1" data-i18n="save.original">×1（原寸）</option><option value="2" data-i18n="common.scale" data-i18n-count="2">×2</option><option value="4" data-i18n="common.scale" data-i18n-count="4">×4</option><option value="8" data-i18n="common.scale" data-i18n-count="8">×8</option></select>
         </label>
-        <button id="motion-gif" type="button" disabled>GIFで保存</button>
-        <button id="motion-apng" type="button" disabled>APNGで保存</button>
-        <button id="motion-sheet" type="button" disabled>コマのシートで保存</button>
-        <button id="motion-export" type="button" disabled>全部をZIPで保存</button>
-        <button id="motion-send" type="button" hidden disabled>連番をStudioで開く</button>
+        <button id="motion-gif" type="button" disabled data-i18n="motion.gif">GIFで保存</button>
+        <button id="motion-apng" type="button" disabled data-i18n="motion.apng">APNGで保存</button>
+        <button id="motion-sheet" type="button" disabled data-i18n="motion.sheet">コマのシートで保存</button>
+        <button id="motion-export" type="button" disabled data-i18n="save.zip">全部をZIPで保存</button>
+        <button id="motion-send" type="button" hidden disabled data-i18n="motion.send">連番をStudioで開く</button>
       </div>
     </fieldset>
   </dialog>

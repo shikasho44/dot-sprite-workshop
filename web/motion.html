@@ -3,17 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ドット絵を動かす | ドット絵工房</title>
-  <meta name="description" content="縦横64pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。">
+  <title data-i18n="motion.page">ドット絵を動かす | ドット絵工房</title>
+  <meta name="description" content="縦横128pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。" data-i18n-attr="content:motion.description">
   <link rel="canonical" href="https://fourthplace43.com/tools/dot-sprite-workshop/motion.html">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="ドット絵を動かす | ドット絵工房">
-  <meta property="og:description" content="縦横64pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。">
+  <meta property="og:title" content="ドット絵を動かす | ドット絵工房" data-i18n-attr="content:motion.page">
+  <meta property="og:description" content="縦横128pxまでのPNGから、動かすところを選んで揺らぎ・炎・風の動きを試せます。" data-i18n-attr="content:motion.description">
   <meta property="og:url" content="https://fourthplace43.com/tools/dot-sprite-workshop/motion.html">
   <meta property="og:image" content="./og.png">
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./web.css">
+  <script src="./i18n.js" defer></script>
   <script src="./pixel-tools.js" defer></script>
   <script src="./handoff.js" defer></script>
   <script src="./motion-tools.js" defer></script>
@@ -21,26 +22,26 @@
   <script src="./motion-page.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#workbench">作業に移動</a>
+  <a class="skip" href="#workbench" data-i18n="web.skip">作業に移動</a>
   <main class="desk web">
-    <nav class="web-nav" aria-label="ドット絵工房">
+    <nav class="web-nav" aria-label="ドット絵工房" data-i18n-attr="aria-label:common.name">
       <img src="./favicon.svg" width="32" height="32" alt="">
-      <a href="./index.html">入口</a>
-      <a href="./image.html">画像1枚</a>
-      <a href="./sheet.html">素材シート</a>
-      <a href="./motion.html" aria-current="page">動かす</a>
+      <a href="./index.html" data-i18n="web.home">入口</a>
+      <a href="./image.html" data-i18n="web.single">画像1枚</a>
+      <a href="./sheet.html" data-i18n="sheet.source">素材シート</a>
+      <a href="./motion.html" aria-current="page" data-i18n="web.animate">動かす</a>
     </nav>
     <header class="web-title">
-      <h1>ドット絵を動かす</h1>
-      <p>画像はブラウザの中だけで処理し、外部に送りません。</p>
+      <h1 data-i18n="web.motion">ドット絵を動かす</h1>
+      <p data-i18n="web.privacy">画像はブラウザの中だけで処理し、外部に送りません。</p>
     </header>
-    <section class="web-motion" id="workbench" aria-label="動きの設定">
+    <section class="web-motion" id="workbench" aria-label="動きの設定" data-i18n-attr="aria-label:motion.settings">
       <div class="motion-start">
-        <span>見本で試す</span>
-        <button type="button" data-sample="fire"><img src="./samples/campfire.png" alt="" width="32" height="32">焚き火</button>
-        <button type="button" data-sample="sparkle"><img src="./samples/gem.png" alt="" width="32" height="32">宝石</button>
-        <button type="button" data-sample="float"><img src="./samples/ghost.png" alt="" width="32" height="32">おばけ</button>
-        <a href="./image.html">大きい画像をドット絵にする</a>
+        <span data-i18n="motion.samples">見本で試す</span>
+        <button type="button" data-sample="fire" data-i18n="motion.campfire"><img src="./samples/campfire.png" alt="" width="32" height="32">焚き火</button>
+        <button type="button" data-sample="sparkle" data-i18n="motion.gem"><img src="./samples/gem.png" alt="" width="32" height="32">宝石</button>
+        <button type="button" data-sample="float" data-i18n="motion.ghost"><img src="./samples/ghost.png" alt="" width="32" height="32">おばけ</button>
+        <a href="./image.html" data-i18n="motion.convert">大きい画像をドット絵にする</a>
       </div>
       <p role="alert" id="receive-error" class="field-error"></p>
       <!-- MOTION-PANEL -->

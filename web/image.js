@@ -1,21 +1,22 @@
 'use strict';
 
-(() => {
+(async () => {
+  await WorkshopI18n.ready;
   const messages = {
-    type: '10 MB以下のPNG・JPEG・WebPを選んでください。',
-    area: '2,000万画素以下の画像を選んでください。',
-    file: '画像を開けませんでした。別の画像を選んでください。',
-    empty: '絵が残りませんでした。背景を「そのまま」にするか、点を消す設定を外してください。',
-    palette: '配色ファイルを選んでください。',
-    range: '大きさは16〜64、余白は0〜6、色数は4〜32の整数にしてください。',
-    convert: '変換できませんでした。元の画像や設定を確認してください。',
-    save: 'PNGを保存できませんでした。',
-    storage: '絵を渡せませんでした。PNGを保存して「動かす」で開いてください。',
-    sample: '見本の宝箱',
-    fallback: '格子が見つからなかったので、なめらかに縮めました。',
-    grid: period => `約${period.toFixed(1)} px角のドットを拾いました。`,
-    shrunk: '元のドットが収まらないので縮めました。',
-    used: count => `${count}色を使いました。`,
+    type: t('sheet.format'),
+    area: t('error.area'),
+    file: t('image.file'),
+    empty: t('image.empty'),
+    palette: t('finish.choose'),
+    range: t('image.range'),
+    convert: t('image.failed'),
+    save: t('image.export'),
+    storage: t('image.storage'),
+    sample: t('image.sample'),
+    fallback: t('image.noGrid'),
+    grid: period => t('image.recovered', {period: WorkshopI18n.decimal(period, 1)}),
+    shrunk: t('image.shrunk'),
+    used: count => t('image.used', {count}),
   };
   const byId = id => document.getElementById(id);
   const form = byId('settings');
@@ -108,7 +109,7 @@
       }
       result ??= PixelTools.convertPrepared(prepared, {...options, size});
       paint(output, result.image);
-      byId('result-size').textContent = `${size} × ${size} px`;
+      byId('result-size').textContent = t('common.dimensions', {width: size, height: size});
       showColors(result.colors);
       if (!result.colors.length) {
         byId('setting-error').textContent = messages.empty;
@@ -168,7 +169,7 @@
       original = pixels;
       prepared = preparedKey = null;
       byId('source-name').textContent = file ? file.name : messages.sample;
-      byId('dimensions').textContent = `${width} × ${height} px`;
+      byId('dimensions').textContent = t('common.dimensions', {width, height});
       refresh();
     } catch {
       if (token === revision) error.textContent = messages.file;

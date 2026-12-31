@@ -34,6 +34,9 @@ try {
     $env:SPRITE_PYTHON = $null
     $env:SPRITE_SETUP_MODE = $null
     . (Join-Path $root 'setup\install.ps1')
+    $workshopLanguage = 1
+    Assert-True ((Get-WorkshopText 'ready') -match 'Setup complete') 'English setup messages'
+    $workshopLanguage = 0
     function Receive-PythonPackage { throw 'Network disabled during QA' }
     Write-Host "PowerShell $($PSVersionTable.PSVersion)"
     Assert-True ($pythonHome -eq (Join-Path $temp 'DotSpriteWorkshop')) 'isolated LOCALAPPDATA'

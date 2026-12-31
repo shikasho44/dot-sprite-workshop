@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿. (Join-Path $PSScriptRoot 'messages.ps1')
+$ErrorActionPreference = 'Stop'
 $pythonHome = Join-Path $env:LOCALAPPDATA 'DotSpriteWorkshop'
 $packageFile = Join-Path $PSScriptRoot 'python-package.json'
 $setupLog = $null
@@ -21,7 +22,7 @@ function Invoke-SetupPython([string]$Executable, [string[]]$Arguments, [switch]$
         if ($line.Trim()) { $lastLine = $line }
         Write-SetupMessage $line -LogOnly:(!$Show)
     }
-    if ($LASTEXITCODE -ne 0) { throw "Pythonの処理に失敗しました（終了番号 $LASTEXITCODE）。 $lastLine" }
+    if ($LASTEXITCODE -ne 0) { throw ((Get-WorkshopText 'exitCode') -f $LASTEXITCODE, $lastLine) }
 }
 
 function Test-WorkshopPython([string]$Executable, [string[]]$Prefix = @(), [switch]$Base) {
@@ -81,7 +82,7 @@ function Receive-PythonPackage($Url, $Destination, [long]$Size) {
                 throw [IO.IOException]::new('The connection closed early.')
             } catch {
                 if ($attempt -ge 5) { throw }
-                Write-SetupMessage "通信が途切れました。続きから取得します。（$attempt / 5回目）"
+                Write-SetupMessage ((Get-WorkshopText 'resume') -f $attempt, 4)
                 Start-Sleep -Seconds 2
             } finally {
                 foreach ($stream in $source, $response, $file) { if ($stream) { $stream.Dispose() } }
@@ -103,7 +104,7 @@ function Remove-PythonStage([string]$Stage) {
     $actual = (Get-Item -LiteralPath $Stage -Force).FullName
     $expected = [IO.Path]::Combine([IO.Path]::GetFullPath($pythonHome), 'python-3.12.10.staging')
     if ($actual -ne $expected -or ([IO.File]::GetAttributes($actual) -band [IO.FileAttributes]::ReparsePoint)) {
-        throw 'Pythonの一時フォルダを確認できません。'
+        throw (Get-WorkshopText 'stage')
     }
     Remove-Item -LiteralPath $actual -Force -Recurse
 }
@@ -112,7 +113,7 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
     $spec = Get-Content -LiteralPath $packageFile -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($spec.version -ne '3.12.10' -or $spec.url -cne 'https://www.nuget.org/api/v2/package/python/3.12.10' -or
         $spec.sha256 -notmatch '^[0-9a-f]{64}$' -or [string]$spec.size -notmatch '^[1-9][0-9]*$') {
-        throw 'Pythonの照合情報が未設定か正しくありません。配布元で setup\python-package.json の sha256 と size を確認してください。'
+        throw (Get-WorkshopText 'integrity')
     }
 
     [void][IO.Directory]::CreateDirectory($pythonHome)
@@ -125,20 +126,20 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
         if (Test-WorkshopPython "$target\tools\python.exe" -Base) { return "$target\tools\python.exe" }
         Remove-PythonStage $stage
         if (!(Test-Path -LiteralPath $part -PathType Leaf) -or (Get-Item -LiteralPath $part).Length -ne [long]$spec.size) {
-            Write-SetupMessage 'Python 3.12.10 を取得しています。'
+            Write-SetupMessage (Get-WorkshopText 'download')
             & $Fetch $spec.url $part ([long]$spec.size)
         }
-        Write-SetupMessage 'PythonのサイズとSHA-256を確認しています。'
+        Write-SetupMessage (Get-WorkshopText 'verify')
         if ((Get-Item -LiteralPath $part).Length -ne [long]$spec.size -or
             (Get-Sha256 $part) -ne $spec.sha256) {
             [IO.File]::Delete($part)
-            throw 'PythonのサイズまたはSHA-256が一致しません。通信環境を確認し、もう一度実行してください。'
+            throw (Get-WorkshopText 'mismatch')
         }
-        Write-SetupMessage 'Pythonを展開しています。'
+        Write-SetupMessage (Get-WorkshopText 'extract')
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [IO.Compression.ZipFile]::ExtractToDirectory($part, $stage)
         if (!(Test-WorkshopPython "$stage\tools\python.exe" -Base)) {
-            throw '展開したPython 3.12（64ビット）を起動できません。'
+            throw (Get-WorkshopText 'launch')
         }
         if (Test-Path -LiteralPath $target) {
             [IO.Directory]::Move($target, "$target.broken-$(Get-Date -Format yyyyMMdd-HHmmss-fff)")
@@ -158,7 +159,7 @@ function Install-WorkshopPython([scriptblock]$Fetch = ${function:Receive-PythonP
 function Get-WorkshopVenv([string]$Venv) {
     $python = Join-Path $Venv 'Scripts\python.exe'
     if (Test-WorkshopPython $python) {
-        Write-SetupMessage "今のPython環境を使います。 $python"
+        Write-SetupMessage ((Get-WorkshopText 'reuse') -f $python)
         return $python
     }
     $base = Find-WorkshopPython
@@ -166,17 +167,17 @@ function Get-WorkshopVenv([string]$Venv) {
     if (Test-Path -LiteralPath $Venv) {
         if (!(Test-Path -LiteralPath "$Venv\pyvenv.cfg") -and !(Test-Path -LiteralPath $python) -and
             $Venv -ne (Join-Path $pythonHome 'venv-v1')) {
-            throw "Python環境の場所を確認してください。別のフォルダが既にあります。 $Venv"
+            throw ((Get-WorkshopText 'occupied') -f $Venv)
         }
         $backup = "$Venv.broken-$(Get-Date -Format yyyyMMdd-HHmmss-fff)"
         [IO.Directory]::Move($Venv, $backup)
-        Write-SetupMessage "起動できなかったPython環境を残しました。 $backup"
+        Write-SetupMessage ((Get-WorkshopText 'backup') -f $backup)
     }
-    Write-SetupMessage "工房用のPython環境を作っています。 $Venv"
+    Write-SetupMessage ((Get-WorkshopText 'create') -f $Venv)
     $prefix = $base.Prefix
     Invoke-SetupPython $base.Executable ($prefix + @('-I', '-m', 'venv', $Venv))
     if (!(Test-WorkshopPython $python)) {
-        throw 'Python環境を作れませんでした。工房を閉じ、保存先と書き込み権限を確認してください。'
+        throw (Get-WorkshopText 'failed')
     }
     return $python
 }
