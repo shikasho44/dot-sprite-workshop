@@ -80,7 +80,10 @@
               <label for="finish-margin">余白<select id="finish-margin"><option value="0">0 px</option><option value="1">1 px</option><option value="2" selected>2 px</option><option value="3">3 px</option><option value="4">4 px</option></select></label>
               <label for="finish-colors">色数<select id="finish-colors"><option value="4">4色</option><option value="8">8色</option><option value="16" selected>16色</option><option value="32">32色</option></select></label>
               <label for="finish-palette">配色<select id="finish-palette"><option value="auto" selected>絵から選ぶ</option><option value="file">配色ファイル…</option></select></label>
+              <label for="finish-cut">背景<select id="finish-cut"><option value="auto" selected>自動で抜く</option><option value="none">外側だけ抜く</option><option value="all">囲まれた所も全部抜く</option></select></label>
+              <label for="finish-outline">外枠<select id="finish-outline"><option value="none">なし</option><option value="#000000">黒</option><option value="#462918">こげ茶</option><option value="#1d2b53">紺</option><option value="#ffffff">白</option></select></label>
             </div>
+            <label class="finish-check"><input type="checkbox" id="finish-clean">ぽつんと浮いた点を消す</label>
             <div id="finish-file-field" hidden>
               <input id="finish-file" type="file" accept=".hex,.gpl,.txt,.png,image/png,text/plain" aria-label="配色ファイル" aria-describedby="finish-file-hint">
               <p class="hint" id="finish-file-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>

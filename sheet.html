@@ -71,6 +71,10 @@
             <p class="hint" id="sheet-palette-hint">.hex（Lospec）・.gpl（GIMP）・.txt（Paint.NET）・配色のPNG。256色まで。</p>
           </div>
           <div class="palette-swatches" id="sheet-swatches" aria-label="使う色" hidden></div>
+          <label for="sheet-cut">背景
+            <select id="sheet-cut" name="cut" aria-describedby="sheet-cut-hint"><option value="auto" selected>自動で抜く</option><option value="none">外側だけ抜く</option><option value="all">囲まれた所も全部抜く</option></select>
+          </label>
+          <p class="hint" id="sheet-cut-hint">白い模様まで抜けるときは「外側だけ抜く」にします。</p>
           <div class="sheet-settings sheet-finish">
             <label for="sheet-outline">外枠を付ける
               <select id="sheet-outline" name="outline">

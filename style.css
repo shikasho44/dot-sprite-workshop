@@ -224,3 +224,5 @@ figcaption a { color: var(--accent); padding: 4px 0 4px 3px; font-weight: 700; }
   .motion-images { grid-template-columns: minmax(0, 1fr); }
   .motion-save { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
+.finish-check { display: flex; align-items: center; gap: 6px; margin-top: 9px; font-size: .82rem; }
+.motion-options + .motion-options, .motion-options + .motion-actions { margin-top: 8px; }

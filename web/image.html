@@ -67,8 +67,9 @@
             <select id="resize"><option value="smooth">なめらか</option><option value="grid">元のドットを拾う</option></select>
           </label>
           <label>背景
-            <select id="cut"><option value="auto">自動で抜く</option><option value="keep">そのまま</option></select>
+            <select id="cut" aria-describedby="cut-hint"><option value="auto">自動で抜く</option><option value="none">外側だけ抜く</option><option value="all">囲まれた所も全部抜く</option><option value="keep">そのまま</option></select>
           </label>
+          <p class="hint" id="cut-hint">白い模様まで抜けるときは「外側だけ抜く」にします。</p>
           <label class="check"><input type="checkbox" id="clean">ぽつんと浮いた点を消す</label>
           <label class="check"><input type="checkbox" id="dots">絵の中の1点を周りの色にする</label>
           <p class="hint">目や光を残したいときは、絵の中の点はそのままにします。</p>

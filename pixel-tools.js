@@ -356,7 +356,33 @@ const PixelTools = (() => {
     return Math.max(Math.abs(data[p] - r), Math.abs(data[p + 1] - g), Math.abs(data[p + 2] - b));
   }
 
-  function cutBackground(pixels) {
+  // Enclosed background (a bow, a key ring) has a crisp outline. A white belly or a ghost fades into
+  // its own shading, so many pixels just outside the area are still close to the background color.
+  function hasCrispEdge(area, {data, width, height}, background) {
+    const inside = new Uint8Array(width * height);
+    for (const p of area) inside[p] = 1;
+    const reach = 1 + 2 * Math.max(1, Math.round(Math.min(width, height) / 150));
+    let layer = area, soft = 0, total = 0;
+    for (let distance = 1; distance <= reach; distance++) {
+      const next = [];
+      for (const p of layer) {
+        neighbors(p, width, height, true, q => {
+          if (inside[q]) return;
+          inside[q] = 1;
+          next.push(q);
+          // The first ring is only antialiasing.
+          if (distance === 1) return;
+          total++;
+          if (colorDistance(data, q * 4, background) < 60) soft++;
+        });
+      }
+      layer = next;
+    }
+    return !total || soft / total < 0.2;
+  }
+
+  // holes: 'auto' removes enclosed areas with a crisp edge, 'all' every one, 'none' keeps them.
+  function cutBackground(pixels, holes = 'auto') {
     const {data, width, height} = pixels;
     const background = readBackground(data, width, height);
     const count = width * height;
@@ -382,7 +408,8 @@ const PixelTools = (() => {
         if (p >= width) add(p - width);
         if (p < count - width) add(p + width);
       }
-      if (outer || end >= Math.max(12, Math.floor(count / 450))) {
+      if (outer || (end >= Math.max(12, Math.floor(count / 450)) &&
+          (holes === 'all' || hasCrispEdge(queue.slice(0, end), pixels, background)))) {
         for (let i = 0; i < end; i++) data[queue[i] * 4 + 3] = 0;
       }
     }
@@ -394,6 +421,7 @@ const PixelTools = (() => {
       flood(y * width, true);
       flood(y * width + width - 1, true);
     }
+    if (holes === 'none') return;
     for (let p = 0; p < count; p++) {
       if (candidates[p] === 1) flood(p, false);
     }
@@ -459,9 +487,9 @@ const PixelTools = (() => {
   // A single cutout and grid search serve all preview sizes.
   function prepareImage(input, {cut = 'auto', resize = 'smooth'} = {}) {
     let pixels = input;
-    if (cut === 'auto' && !hasTransparency(input.data)) {
+    if (cut !== 'keep' && !hasTransparency(input.data)) {
       pixels = {width: input.width, height: input.height, data: input.data.slice()};
-      cutBackground(pixels);
+      cutBackground(pixels, cut);
     }
     const bounds = contentBounds(pixels);
     if (!bounds) return null;

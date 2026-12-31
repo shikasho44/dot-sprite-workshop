@@ -182,21 +182,22 @@ class Generators:
     @staticmethod
     def finish_summary(finish):
         palette = finish['palette']
-        return {'size': finish['size'], 'margin': finish['margin'], 'colors': finish['colors'],
-                'palette': ['#%02x%02x%02x' % rgb for rgb in palette] if palette else None}
+        outline = finish['outline']
+        return {**finish, 'palette': ['#%02x%02x%02x' % rgb for rgb in palette] if palette else None,
+                'outline': '#%02x%02x%02x' % outline if outline else None}
 
     def reference_preview(self, raw, finish):
-        from reference import encode_png, load_input, remove_background, sprite
+        from reference import convert, encode_png, load_input
 
         return {'model': REFERENCE, 'size': finish['size'], 'seed': secrets.randbits(31),
                 'finish': self.finish_summary(finish),
-                'original': encode_png(sprite(remove_background(load_input(raw)), **finish)), 'images': []}
+                'original': encode_png(convert(load_input(raw), finish)), 'images': []}
 
     def generate_from_image(self, prompt, raw, english, finish, seed=None):
-        from reference import encode_png, load_input, redraw, remove_background, sprite
+        from reference import convert, encode_png, load_input, redraw, remove_background
 
-        image = remove_background(load_input(raw))
-        original = encode_png(sprite(image, **finish))
+        image = remove_background(load_input(raw), holes=finish['cut'])
+        original = encode_png(convert(image, finish))
         with self.lock:
             import torch
 

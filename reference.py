@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -49,7 +50,20 @@ def load_input(data):
     return image
 
 
-def remove_background(image, *, generated=False):
+def crisp_edge(area, difference):
+    """Tell enclosed background (a bow, a key ring) from white parts that fade into their shading."""
+    import cv2
+
+    kernel = np.ones((3, 3), np.uint8)
+    area = area.astype(np.uint8)
+    reach = 1 + 2 * max(1, int(min(difference.shape) / 150 + 0.5))
+    # The first ring is only antialiasing.
+    ring = cv2.dilate(area, kernel, iterations=reach) - cv2.dilate(area, kernel, iterations=1)
+    near = difference[ring.astype(bool)]
+    return near.size == 0 or np.mean(near < 60) < 0.2
+
+
+def remove_background(image, *, generated=False, holes='auto'):
     """Preserve source alpha, or cut out a subject from an opaque image."""
     rgba = np.asarray(image.convert('RGBA')).copy()
     height, width = rgba.shape[:2]
@@ -69,9 +83,14 @@ def remove_background(image, *, generated=False):
             remove = np.isin(labels, outer[outer > 0])
             # Enclosed background such as a key ring. Leave small isolated highlights intact.
             close = (difference <= (29 if generated else 8)).astype(np.uint8)
-            _, holes, stats, _ = cv2.connectedComponentsWithStats(close, connectivity=8)
-            above = np.flatnonzero(stats[:, cv2.CC_STAT_AREA] >= max(12, width * height // 450))
-            remove |= np.isin(holes, above[above > 0])
+            close[remove] = 0
+            _, areas, stats, _ = cv2.connectedComponentsWithStats(close, connectivity=8)
+            for index in range(1, len(stats) if holes != 'none' else 1):
+                if stats[index, cv2.CC_STAT_AREA] < max(12, width * height // 450):
+                    continue
+                area = areas == index
+                if holes == 'all' or crisp_edge(area, difference):
+                    remove |= area
         elif width >= 16 and height >= 16:
             mask = np.zeros((height, width), dtype=np.uint8)
             margin = max(1, min(width, height) // 40)
@@ -101,7 +120,8 @@ def fitted(image, size, edge, background):
 
 SIZES = (16, 24, 32, 48, 64)
 COLOR_COUNTS = (2, 4, 8, 16, 32)
-DEFAULT_FINISH = {'size': 32, 'margin': 2, 'colors': 16, 'palette': None}
+CUTS = ('auto', 'none', 'all')
+DEFAULT_FINISH = {'size': 32, 'margin': 2, 'colors': 16, 'palette': None, 'cut': 'auto', 'outline': None, 'clean': False}
 
 
 def parse_finish(raw):
@@ -123,7 +143,15 @@ def parse_finish(raw):
             palette = [tuple(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in palette]
         except ValueError:
             raise ReferenceError('配色は #RRGGBB で指定してください。') from None
-    return {'size': size, 'margin': margin, 'colors': colors, 'palette': palette}
+    cut, clean, outline = raw.get('cut', 'auto'), raw.get('clean', False), raw.get('outline')
+    if cut not in CUTS or type(clean) is not bool:
+        raise ReferenceError('背景と仕上げの設定を選び直してください。')
+    if outline is not None:
+        if not isinstance(outline, str) or not re.fullmatch('#[0-9a-fA-F]{6}', outline):
+            raise ReferenceError('外枠の色は #RRGGBB で指定してください。')
+        outline = tuple(int(outline[i:i + 2], 16) for i in (1, 3, 5))
+    return {'size': size, 'margin': margin, 'colors': colors, 'palette': palette,
+            'cut': cut, 'outline': outline, 'clean': clean}
 
 
 def nearest_colors(rgb, palette):
@@ -136,7 +164,32 @@ def nearest_colors(rgb, palette):
     return pal[dist.argmin(axis=1)].astype(np.uint8).reshape(rgb.shape)
 
 
-def sprite(image, size=32, margin=2, colors=16, palette=None):
+def remove_specks(opaque):
+    import cv2
+
+    # Diagonal strokes belong to the same sprite.
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(opaque.astype(np.uint8), connectivity=8)
+    return opaque & (stats[labels, cv2.CC_STAT_AREA] > 1)
+
+
+def add_outline(rgba, rgb):
+    opaque = rgba[..., 3] > 0
+    near = np.zeros_like(opaque)
+    near[1:] |= opaque[:-1]
+    near[:-1] |= opaque[1:]
+    near[:, 1:] |= opaque[:, :-1]
+    near[:, :-1] |= opaque[:, 1:]
+    rgba[near & ~opaque] = (*rgb, 255)
+
+
+def convert(image, finish, *, generated=False):
+    return sprite(remove_background(image, generated=generated, holes=finish['cut']),
+                  **{key: value for key, value in finish.items() if key != 'cut'})
+
+
+def sprite(image, size=32, margin=2, colors=16, palette=None, outline=None, clean=False):
+    # The line needs one free pixel around the subject.
+    margin = max(1, margin) if outline else margin
     rgba = np.asarray(fitted(image, size, size - margin * 2, (0, 0, 0, 0))).copy()
     opaque = rgba[..., 3] >= 105
     if not np.any(opaque):
@@ -147,9 +200,15 @@ def sprite(image, size=32, margin=2, colors=16, palette=None):
     rgb = np.asarray(reduced)
     if palette:
         rgb = nearest_colors(rgb, palette)
+    if clean:
+        opaque = remove_specks(opaque)
     rgba[..., :3] = rgb
     rgba[~opaque] = 0
     rgba[..., 3] = opaque * 255
+    if outline:
+        if palette:
+            outline = nearest_colors(np.array([[outline]], dtype=np.uint8), palette)[0, 0]
+        add_outline(rgba, outline)
     return Image.fromarray(rgba)
 
 
@@ -186,5 +245,5 @@ def redraw(image, instruction, seed, finish=None):
         candidates = []
         for index in range(4):
             with Image.open(folder / f'edit-{index}.png') as result:
-                candidates.append(encode_png(sprite(remove_background(result, generated=True), **finish)))
+                candidates.append(encode_png(convert(result, finish, generated=True)))
     return candidates, perf_counter() - start

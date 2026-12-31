@@ -43,7 +43,6 @@
 .entry + .entry { border-left: 1px solid var(--rule); }
 .web .entry:is(:hover, :focus-visible) { background: var(--tint); }
 .entry h2 { color: var(--accent); font-size: clamp(1rem, 1.65vw, 1.3rem); }
-.entry h2::after { content: ' ↗'; font-family: var(--font-detail); }
 .entry p { margin-bottom: 12px; font-size: .88rem; }
 .pair {
   display: grid;
@@ -63,7 +62,7 @@
   font-weight: 700;
 }
 .pair :is(img, canvas, .mini-sheet) { display: block; width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; }
-.pair figure > :first-child { background: var(--checks); }
+.pair figure > img, .pair picture img { background: var(--checks); }
 .pair .mini-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--view-white); }
 .pair figcaption { justify-content: center; font-size: .8rem; padding: 8px 0 0; }
 .guide { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 24px; margin: 34px 0; }
@@ -104,8 +103,8 @@
   font: inherit;
   cursor: pointer;
 }
-.import button, #try-chest { display: inline-flex; align-items: center; gap: 8px; padding-block: 3px; font-size: .9rem; }
-.import img, #try-chest img { image-rendering: pixelated; }
+.import button, .motion-start button { display: inline-flex; align-items: center; gap: 8px; padding-block: 3px; font-size: .9rem; }
+.import img, .motion-start button img { image-rendering: pixelated; }
 .import button:hover, .web-motion button:enabled:hover, .web .exports button:enabled:hover { background: var(--tint); }
 #settings { grid-area: settings; padding: 16px; }
 #settings fieldset { margin: 0; padding: 0; border: 0; }
@@ -199,3 +198,5 @@
 @media (prefers-reduced-motion: reduce) {
   .web *, .web *::before, .web *::after { animation: none !important; transition: none !important; }
 }
+.pair img.smooth { image-rendering: auto; background: #fff; }
+.pair img { object-fit: contain; }

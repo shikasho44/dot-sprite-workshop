@@ -250,6 +250,9 @@ const finishSize = document.querySelector('#finish-size');
 const finishMargin = document.querySelector('#finish-margin');
 const finishColors = document.querySelector('#finish-colors');
 const finishPalette = document.querySelector('#finish-palette');
+const finishCut = document.querySelector('#finish-cut');
+const finishOutline = document.querySelector('#finish-outline');
+const finishClean = document.querySelector('#finish-clean');
 const finishFileField = document.querySelector('#finish-file-field');
 const finishFile = document.querySelector('#finish-file');
 const finishSwatches = document.querySelector('#finish-swatches');
@@ -296,7 +299,10 @@ function finishSettings() {
   if (size - margin * 2 < 8) throw new Error('余白を減らすか、大きさを大きくしてください。');
   const palette = finishPaletteColors();
   if (finishPalette.value === 'file' && !palette) throw new Error('配色ファイルを選んでください。');
-  return {size, margin, colors: Number(finishColors.value), palette: palette ? palette.map(PixelTools.rgbToHex) : null};
+  return {
+    size, margin, colors: Number(finishColors.value), palette: palette ? palette.map(PixelTools.rgbToHex) : null,
+    cut: finishCut.value, outline: finishOutline.value === 'none' ? null : finishOutline.value, clean: finishClean.checked,
+  };
 }
 
 // ---- Saving at a scale, as a ZIP, or as one sheet. Thumbnails and Studio always use the original dots.

@@ -8,7 +8,8 @@ const {inflateSync} = require('node:zlib');
 const Pixel = require('../pixel-tools.js');
 const Motion = require('../motion-tools.js');
 
-// SHA-256 of each raw RGBA frame from motion.py with the perforated mask below.
+// SHA-256 of each raw RGBA frame with the perforated mask below. Ripple still equals the first Python
+// version. Fire and wind changed in v0.7.0, when still neighbors began to hold the moving part.
 const golden = {
   ripple: [
     '16cf0246abb0283ef12f27964e0d4f2b9158ce181c12d973b0113faa8e714c85',
@@ -23,28 +24,28 @@ const golden = {
     '47f27ce875841516d252bb08c5682dfe10dbb89cf4db328fd25d74c3a6e39e17',
   ],
   fire: [
-    'bc711629f6ba243fe1bd93ec5f4e649a3d5669cbe0620ea20562fbf08f12e060',
-    '80b8c31086532140407f0fffc7361584ccaa16e8aaf7d8e2ec5ed6a22ecf7e2d',
-    '7e96aa03378ce82d0de205f5ad1ec5b657f2f75c71dfe3a2b1251706e6ed10c7',
-    '372b80af6f2212d64233a0e6e0b00905bd2f16120cd27a93cdec94ee81d9cad3',
-    '947ed0b65374c77756fc4bbefc67837c66623ebf0c7326e8331c96157b0f30ac',
-    '55a9415c79154d2cff7fda020cdeaaed82387ae4fdf85b89cd921d9b3c43d771',
-    '41070ff101e2a19eca8f468b1d5c3e53c117d438a31cb915525ae54a7a8b0bc9',
-    '1018ea5c322fc6ebd4f19435912950dbfd09b0c3c2ce249f708be3f18d039019',
-    'f7e4a282f26e61cd75d44d16ac830011469bfb18e7a6b6dfd55ab87fd6b75485',
-    '447395f510b2c108f8d9451d12f0c2c115ef33217fe3428a9da869e8aec87692',
+    'ea248aa5cd61b45667920a170c84478ab3f493750d05a00cda5f7a6e603e165e',
+    'b73e9c70b0d315f3ef85888fb916c89e859912c90caa5c9cdd2701c9376a22c4',
+    'f73c6b24616add9b17619af301a10963e0c2c566ecdb2cdc81144b129846397b',
+    '0abd7b8cd879d3ff58a1906dc6e1559c3eaf8d4dc274d1eb1757299c75728979',
+    'a99dee84a73dc937b452a738ee7f1ff362d1e8a5e41421a7dbc41aa432cc4aaf',
+    '13b3f5a9b59f26c03be9b52939916a15d452614a83277f5e2920ab7714daa8cb',
+    'add30711c254f82b7a90500477d0e5e231e37c7e8b56bfa5b82c172a0015d600',
+    '34c3394f9e5bdd6bc2ff8070c74e7098ffe38e107ab36a7f04a3e294d4d1e893',
+    '52c80d51985f9035f7c1b339f7c4e8dde0a63226e6c93abf5239885e81824589',
+    '6b32f614b31d9b4e5b1a3a8274ae6863f4346d393183df12549888ba9f2b3892',
   ],
   wind: [
-    '7dfdc351432691dabc2148f932ea6850a4afb521beca0fe4fda6a257a29021cd',
-    'a5eb718849707baf6f7538f9d09ddbf6eb079db967bfc61076f28cf30f456638',
-    '6d0b5a152ea8e16cc990ea8f38a9ce1fbd01ecab2910acb95ee9454d754b5ee9',
-    '2463d0317d944b6a12cad3f444754cc11228f44026c97a55504dea9161349ca7',
-    '15124d68fe79b9a1442ae9a6277608b21977a6d890ee169f2248fe505551232b',
-    'dfc4ba0eeae0e84b0214985e1b8ad5917d50c389e0a1328ddba69b04784f7c1c',
-    'ec394f0be10afd86813e8ad2ff9b00503aeadcd20fcb164c3657389d497381f7',
-    '5325c3533657b178d7e27772dcac31d026440430bbc60b1fe1e30a86f3ad4157',
-    'bfe8b6b56c965cc23b776e86f1b82da6775fdcf6cc89af0f6545ea9eb4c33574',
-    'c5eba0abbad10aff93eafd9fffb0c03eea19af03f005ab53f7713201c881b8f5',
+    '051a79df12ff69b43b018c4d72eb4402040b5946722e5334a435b4efce18e848',
+    '72af7c6b4817246cd1a218dab3526c6c19aa29e2784a8f26a4bd1ff6e74f1a3b',
+    '46d7197ac9c90176e2401106c3e9a7dff62424a7093bc79e00505d03f9f80413',
+    'bc546807820ed964b2a2c36d1c60c74e1064223f262ced379cd4509b5b40d1dd',
+    'ede6f93fe94b95eee1267d894530e25124779b31a9d94f10fd80b28b8c152d23',
+    '1fdc57294df4a4f01cd8a4ffe5df3342efc38074246198fc3305eaacb9ed30fc',
+    'cb1513427107512d49e298db42aca02c7084bd24e7c035b732934fb4c424e2d5',
+    '239007aba72bce1545cf3083664c83354fc436be5a4f9071ed49e26f8f823ad4',
+    'ab7e8fafc9a80859f3430d62938747097b6a1e33c3857d947845ecf74c3f6de4',
+    'f8dba416cc0e3b66fa32b586956544a6e67692a77391a6fd16f63b20694c40d8',
   ],
 };
 
@@ -93,7 +94,7 @@ const mask = Uint8Array.from({length: 1024}, (_, i) => {
 });
 
 for (const effect of Object.keys(golden)) {
-  test(effect + ' reproduces all ten Python frames', () => {
+  test(effect + ' keeps its ten reference frames', () => {
     const frames = Motion.makeFrames(chest, mask, {effect});
     assert.deepEqual(frames.map(f => createHash('sha256').update(f.data).digest('hex')), golden[effect]);
   });

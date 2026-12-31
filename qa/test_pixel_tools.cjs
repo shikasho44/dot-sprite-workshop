@@ -69,7 +69,7 @@ test('background flood, holes and crop match the original sheet byte for byte', 
     const args = [input.data, input.width, input.height];
     assert.deepEqual(tools.readBackground(...args), Array.from(legacy.readBackground(...args)));
     legacy.cutBackground(before);
-    tools.cutBackground(after);
+    tools.cutBackground(after, 'all');
     assert.deepEqual(after, before);
     for (const item of [input, after]) {
       const expected = legacy.contentBounds(item);

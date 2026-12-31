@@ -15,7 +15,6 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./web.css">
   <script src="./pixel-tools.js" defer></script>
-  <script src="./index.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#workbench">作業に移動</a>
@@ -36,30 +35,24 @@
         <h2>画像1枚をドット絵に</h2>
         <p>大きさや色数を見比べて、PNGで保存します。</p>
         <div class="pair">
-          <figure><img id="original" src="./samples/chest_1.png" width="32" height="32" alt="宝箱"><figcaption>元の絵 · 32 px</figcaption></figure>
-          <figure><canvas id="small" width="16" height="16" aria-label="16色に減らした宝箱"></canvas><figcaption>変換後 · 16 px</figcaption></figure>
+          <figure><img class="smooth" src="./samples/penguin.png" width="264" height="264" alt="手をふるペンギンのイラスト"><figcaption>元の絵</figcaption></figure>
+          <figure><img src="./samples/penguin-48.png" width="48" height="48" alt="48pxのドット絵になったペンギン"><figcaption>48 px のドット絵</figcaption></figure>
         </div>
       </a>
       <a href="./sheet.html" class="entry batch">
         <h2>素材シートをまとめて変換</h2>
         <p>行と列で切り分け、配色をそろえてZIPにまとめます。</p>
         <div class="pair">
-          <figure>
-            <div class="mini-sheet">
-              <img src="./samples/chest_1.png" width="32" height="32" alt=""><img src="./samples/chest_2.png" width="32" height="32" alt="">
-              <img src="./samples/chest_3.png" width="32" height="32" alt=""><img src="./samples/chest_4.png" width="32" height="32" alt="">
-            </div>
-            <figcaption>2行 × 2列</figcaption>
-          </figure>
-          <figure><canvas id="batch" width="68" height="68" aria-label="緑の4色でそろえた宝箱4枚"></canvas><figcaption>緑の4色</figcaption></figure>
+          <figure><img class="smooth" src="./samples/sheet-before.png" width="264" height="176" alt="6つの素材が並んだシート"><figcaption>1枚のシート</figcaption></figure>
+          <figure><img src="./samples/sheet-after.png" width="96" height="64" alt="背景を抜き、色をそろえた6つのドット絵"><figcaption>切り分けて色をそろえる</figcaption></figure>
         </div>
       </a>
       <a href="./motion.html" class="entry animate">
         <h2>ドット絵を動かす</h2>
-        <p>動かしたいところを塗って、揺れ方を確かめます。</p>
+        <p>動かしたい所を選ぶと、炎や光をつけられます。GIFでも保存できます。</p>
         <div class="pair">
-          <figure><img id="still" src="./samples/chest_3.png" width="32" height="32" alt="宝箱"><figcaption>元の絵</figcaption></figure>
-          <figure><canvas id="wind" width="32" height="32" aria-label="ふたが揺れた宝箱"></canvas><figcaption>ふたを揺らす</figcaption></figure>
+          <figure><img src="./samples/campfire.png" width="32" height="32" alt="焚き火のドット絵"><figcaption>元の絵</figcaption></figure>
+          <figure><picture><source srcset="./samples/campfire.png" media="(prefers-reduced-motion: reduce)"><img src="./samples/campfire-moving.png" width="32" height="32" alt="火がゆらめく焚き火"></picture><figcaption>炎をゆらす</figcaption></figure>
         </div>
       </a>
     </div>

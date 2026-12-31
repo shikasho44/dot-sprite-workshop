@@ -2,11 +2,12 @@
 
 (() => {
   const error = document.querySelector('#receive-error');
-  const sample = document.querySelector('#try-chest');
+  const samples = document.querySelectorAll('[data-sample]');
   const input = document.querySelector('#motion-input');
   if (typeof MotionTools === 'undefined') {
     error.textContent = '動きの道具を読み込めませんでした。';
-    input.disabled = sample.disabled = true;
+    input.disabled = true;
+    for (const sample of samples) sample.disabled = true;
     return;
   }
 
@@ -19,19 +20,20 @@
   }
 
   input.addEventListener('change', () => { error.textContent = ''; });
-  sample.addEventListener('click', async () => {
-    if (input.disabled) return;
-    sample.disabled = true;
-    try {
-      const chest = sample.querySelector('img');
-      await chest.decode();
-      const blob = await PixelTools.toBlob(PixelTools.scaled(chest, 1));
-      document.querySelector('#motion-effect').value = 'wind';
-      receive(new File([blob], 'chest.png', {type: 'image/png'}));
-    } catch {
-      error.textContent = '見本を開けませんでした。手元のPNGを選んでください。';
-    } finally { sample.disabled = false; }
-  });
+  for (const sample of samples) {
+    sample.addEventListener('click', async () => {
+      if (input.disabled) return;
+      try {
+        const image = sample.querySelector('img');
+        await image.decode();
+        const blob = await PixelTools.toBlob(PixelTools.scaled(image, 1));
+        document.querySelector('#motion-effect').value = sample.dataset.sample;
+        receive(new File([blob], 'sample.png', {type: 'image/png'}));
+      } catch {
+        error.textContent = '見本を開けませんでした。手元のPNGを選んでください。';
+      }
+    });
+  }
 
   if (location.hash !== '#sprite-handoff') return;
   try {

@@ -227,7 +227,7 @@ sheetForm.addEventListener('submit', async event => {
   const file = sheetInput.files[0];
   const settings = new FormData(sheetForm);
   const rows = Number(settings.get('rows')), columns = Number(settings.get('columns'));
-  const outline = PixelTools.outlineColor(outlineSelect.value, outlineCustom.value);
+  const outline = PixelTools.outlineColor(outlineSelect.value, outlineCustom.value), cut = settings.get('cut');
   const clean = settings.has('clean');
   const size = Number(settings.get('size')), margin = PixelTools.fitForOutline(Number(settings.get('margin')), outline);
   const resize = settings.get('resize'), paletteMode = paletteSelect.value;
@@ -268,7 +268,7 @@ sheetForm.addEventListener('submit', async event => {
       for (let col = 0; col < columns; col++) {
         const x = grid.xs[col], y = grid.ys[row];
         const pixels = context.getImageData(x, y, grid.xs[col + 1] - x, grid.ys[row + 1] - y);
-        if (!grid.transparent) PixelTools.cutBackground(pixels);
+        if (!grid.transparent) PixelTools.cutBackground(pixels, cut);
         const cell = `${row + 1}行${col + 1}列`;
         const sourceCell = PixelTools.prepareImage(pixels, {resize, cut: 'keep'});
         const sprite = sourceCell && PixelTools.placeSprite(sourceCell, size, margin, tile, output);

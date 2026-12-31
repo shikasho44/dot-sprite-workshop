@@ -42,6 +42,8 @@
   const input = get('input'), controls = get('controls'), status = get('status');
   const canvas = get('mask'), preview = get('preview');
   const context = canvas.getContext('2d'), display = preview.getContext('2d');
+  // Some browsers smooth a small canvas when they composite it, so enlarge the dots here.
+  const dots = document.createElement('canvas');
   const effect = get('effect'), strength = get('strength'), count = get('frames'), fps = get('fps');
   const play = get('play'), step = get('step'), original = get('original');
   const similar = get('similar'), size = get('size'), tolerance = get('tolerance'), undo = get('undo');
@@ -146,8 +148,10 @@
       const grid = Math.max(4, Math.ceil(360 / Math.max(width, height)));
       canvas.width = width * grid;
       canvas.height = height * grid;
-      preview.width = width;
-      preview.height = height;
+      preview.width = width * grid;
+      preview.height = height * grid;
+      dots.width = width;
+      dots.height = height;
       for (const element of [canvas, preview]) {
         element.style.width = width >= height ? '100%' : 'auto';
         element.style.height = width < height ? '100%' : 'auto';
@@ -200,7 +204,10 @@
   function showFrame() {
     const {frames, image, index} = state;
     const frame = original.checked ? null : frames[index];
-    display.putImageData(frame ? new ImageData(frame.data, frame.width, frame.height) : image, 0, 0);
+    dots.getContext('2d').putImageData(frame ? new ImageData(frame.data, frame.width, frame.height) : image, 0, 0);
+    display.clearRect(0, 0, preview.width, preview.height);
+    display.imageSmoothingEnabled = false;
+    display.drawImage(dots, 0, 0, preview.width, preview.height);
     get('counter').textContent = frame ? `${index + 1} / ${frames.length}` : '';
   }
 

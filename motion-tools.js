@@ -155,6 +155,12 @@ const MotionTools = (() => {
     function selected(x, y) {
       return x >= 0 && x < width && mask[y * width + x];
     }
+    // Flames and cloth hold on to what they touch. Where the moving part would pull away from a still
+    // part of the drawing, the original dot stays, so no gap opens at the base.
+    const anchored = effect === 'fire' || effect === 'wind';
+    function attached(x, y) {
+      return x >= 0 && x < width && y >= 0 && y < height && !mask[y * width + x] && (source[y * width + x] >>> 24) > 0;
+    }
     for (let index = 0; index < frames; index++) {
       const phase = 2 * Math.PI * index / frames;
       const wave = Math.sin(phase);
@@ -200,7 +206,8 @@ const MotionTools = (() => {
             else if (selected(sx, y)) out[i] = source[y * width + sx];
             else if (selected(x, sy)) out[i] = source[sy * width + x];
           } else {
-            out[i] = selected(sx, sy) ? source[sy * width + sx] : 0;
+            if (selected(sx, sy)) out[i] = source[sy * width + sx];
+            else if (!anchored || !attached(sx, sy)) out[i] = 0;
           }
         }
       }
