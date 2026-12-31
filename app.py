@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 import projects
 from variation import START_TIME, decode_candidate, sample_variation
 
+import game_words
 from runtime_paths import ROOT as HERE, PIXEL, UBA, TRANSLATION, choose_device
 MODELS = {'pixelart-50m': 32, 'ubanova-16': 16}
 COMPARE = 'compare'
@@ -85,6 +86,8 @@ class Generators:
             return english, english, 0
         if not JAPANESE.search(prompt):
             return prompt, None, 0
+        if known := game_words.translate(prompt):
+            return known, known, 0
         require_models(['translation'])
         started = perf_counter()
         if self.translator is None:
